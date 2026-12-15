@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 변경 사항 (Changed)
+
+- 기본 앱 목록에서 통합된 템플릿 생성기를 반영: `wkqco33/cli_template`(`wtemp`)·`wkqco33/cpp_generator`(`cppgen`)·`wkqco33/wpygen` 항목을 `wkqco33/wgen`(`wgen`) 하나로 교체
+
 ## [0.2.13] - 2026-09-21
 
 ### 개선 사항 (Refactoring)
