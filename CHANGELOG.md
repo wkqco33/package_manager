@@ -1,6 +1,6 @@
 # 변경 이력 (CHANGELOG.md)
 
-## [Unreleased]
+## [0.2.14] - 2026-12-15
 
 ### 변경 사항 (Changed)
 
