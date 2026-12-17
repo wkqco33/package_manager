@@ -52,6 +52,10 @@
   - 체크섬·서명 검증, 신뢰 owner 확인, 아카이브 경로 이탈/심볼릭 링크/크기 제한, 자격 증명 파일 권한(`0600`), `--atomic` 롤백은 회귀 테스트를 반드시 둡니다.
 - **Table-Driven Tests 활용**:
   - 다양한 엣지 케이스와 오류 케이스는 Go의 표준 Table-Driven 테스트 패턴(`map[string]struct` 또는 슬라이스)을 사용합니다.
+- **동시 설치 경로 검증**:
+  - `PackageInstaller.Concurrency`로 병렬 설치를 할 때는 실패 목록이 입력 순서를 유지하는지, `--atomic` 롤백이 병렬에서도 복원되는지 테스트로 확인합니다.
+- **커버리지 하한**:
+  - `task coverage:check`가 전체 커버리지를 65% 이상으로 강제합니다. 테스트를 줄이거나 삭제해 하한이 깨지면 게이트가 실패합니다.
 - **검증 없는 테스트 금지**:
   - `t.Skip`은 OS 제약을 문서화할 때만 사용하고, assertion 없는 테스트는 커버리지만 올리고 아무것도 보장하지 않으므로 작성하지 않습니다.
 - **경쟁 상태 검증**:
@@ -84,7 +88,8 @@ package_manager/
 │   ├── lock.go         # ppm lock
 │   ├── manifest.go     # ppm manifest validate
 │   ├── outdated.go     # ppm outdated
-│   ├── package.go      # ppm package init|validate
+│   ├── package.go      # ppm package (가이드), init|validate
+│   ├── package_sign.go # ppm package keygen|sign (Ed25519 서명·체크섬 생성)
 │   ├── search.go       # ppm search
 │   ├── self_update.go  # ppm self-update
 │   └── version.go      # ppm version, --version
@@ -98,18 +103,18 @@ package_manager/
 │   ├── lockfile/       # ppm.lock 파일 관리
 │   ├── logger/         # 사용자 메시지(stderr) 및 slog 기반 디버그 로그
 │   ├── manifest/       # ppm.json 매니페스트 검증
-│   ├── pkg/            # 패키지 모델, 의존성 해결, 설치/제거/체크섬·서명 검증 핵심 로직
+│   ├── pkg/            # 패키지 모델, 의존성 해석(제약·버전 고정), 설치/제거, 체크섬·서명 검증/생성 핵심 로직
 │   ├── platform/       # OS/Arch 감지 및 크로스 플랫폼 표준 경로 계산
 │   ├── registry/       # GitHub API 및 외부 레지스트리 메타데이터/다운로드 클라이언트
 │   ├── ui/             # CLI 터미널 색상·프로그레스 표시
 │   └── version/        # 버전/플랫폼 메타데이터
-├── Taskfile.yml        # 빌드, 테스트, 린트 자동화 태스크 정의 (`task verify`가 전체 게이트)
+├── Taskfile.yml        # 빌드, 테스트, 린트, 커버리지 하한 자동화 태스크 정의 (`task verify`가 전체 게이트)
 ├── go.mod / go.sum     # Go 모듈 의존성 정의
 ├── config.yaml.example # config.yaml 키 예시
 ├── README.md           # 프로젝트 소개 및 사용 설명서
 ├── CONTRIBUTING.md     # 기여 절차
 ├── PACKAGE_GUIDE.md    # 패키지 배포 가이드 (바이너리에 embed됨)
-└── .github/workflows/  # CI(gofmt·vet·test·race·coverage·build) 및 릴리스 워크플로우
+└── .github/workflows/  # CI(gofmt·vet·test·race·coverage 하한·build) 및 릴리스 워크플로우
 ```
 
 ---
@@ -120,13 +125,14 @@ package_manager/
 
 | 명령어 | 설명 |
 | :--- | :--- |
-| `task verify` | **전체 검증 게이트** (`fmt:check`, `lint`, `test`, `test-race`, `build`) |
+| `task verify` | **전체 검증 게이트** (`fmt:check`, `lint`, `test`, `test-race`, `coverage:check`, `build`) |
 | `task test` | 전체 단위 테스트 실행 (`go test -v -count=1 ./...`) |
 | `task test-race` | 데이터 경쟁 검출 테스트 (`go test -race -count=1 ./...`) |
 | `task lint` | 정적 분석 검사 (`go vet ./...`) |
 | `task fmt:check` | `gofmt -l .` 검사 (출력이 있으면 실패) |
 | `task fmt` | Go 표준 코드 스타일 포맷팅 (`go fmt ./...`) |
 | `task coverage` | 패키지별 테스트 커버리지 확인 |
+| `task coverage:check` | 전체 커버리지 하한 검사 (기본 65%, `COVERAGE_MIN`으로 조정) |
 | `task build` | 로컬 최적화 바이너리 빌드 (`-s -w` ldflags 적용) |
 | `task build-all` | 멀티 플랫폼 바이너리 빌드 (Linux, macOS, Windows) |
 
@@ -153,7 +159,7 @@ package_manager/
    - 코드 수정을 마친 후에는 `task verify`(또는 `go_validation_bundle`)를 실행해 포맷·린트·테스트·경쟁·빌드를 모두 확인합니다.
    - 검증을 실행하지 않았다면 "완료/수정됨/통과"라고 말하지 않습니다.
 3. **파일 크기**:
-   - 파일은 책임 단위로 나누고 400~500줄을 넘기기 전에 분리합니다. 예: `internal/registry/`는 `github.go`(클라이언트·HTTP), `github_release.go`(릴리스·검색), `github_assets.go`(asset 선택·사이드카·owner 신뢰), `github_download.go`(다운로드), `internal/pkg/`는 `package.go`(모델·제거·목록), `install.go`(설치 파이프라인), `verify.go`(체크섬·서명), `sourcebuild.go`(소스 빌드 폴백)로 나뉩니다. 새 기능은 해당 책임 파일에 둡니다.
+   - 파일은 책임 단위로 나누고 400~500줄을 넘기기 전에 분리합니다. 예: `internal/registry/`는 `github.go`(클라이언트·HTTP), `github_release.go`(릴리스·검색·태그 조회), `github_assets.go`(asset 선택·사이드카·owner 신뢰), `github_download.go`(다운로드), `internal/pkg/`는 `package.go`(모델·인터페이스·제거·목록), `install.go`(설치 파이프라인), `dependencies.go`(의존성 해석·버전 고정·제약), `verify.go`(체크섬·서명 검증), `sign.go`(서명·체크섬 생성), `sourcebuild.go`(소스 빌드 폴백)로 나뉩니다. 새 기능은 해당 책임 파일에 둡니다.
 4. **전역 가변 상태 금지**:
    - 패키지 레벨 `var`로 상태를 두지 않습니다. 의존성은 구조체 필드로 주입하고, 테스트용 대체는 생성자/필드로 전달합니다.
    - 불가피한 전역(`cmd`의 커맨드 등록 변수, `ui.ColorEnabled` 같은 출력 설정)은 새로 만들지 말고 기존 패턴을 따릅니다.

@@ -1,5 +1,33 @@
 # 변경 이력 (CHANGELOG.md)
 
+## [Unreleased]
+
+### 수정 사항 (Fixed)
+
+- **`ppm config set`이 해석된 인증 토큰을 config.yaml에 기록하던 문제**
+  - 설정 변경 시 `LoadConfig`를 사용해 환경 변수·credential store·`gh`에서 해석된 토큰이 config.yaml에 저장될 수 있었습니다.
+  - 이제 `config.LoadRawConfig`로 파일에 저장된 값만 읽어 갱신하므로 다른 키를 바꿔도 토큰이 새로 기록되지 않습니다.
+
+### 추가 사항 (Added)
+
+- **버전 고정 설치와 제약 기반 의존성 해석**
+  - `ppm install owner/repo@v1.2.3`, `ppm info owner/repo@v1.2.3`처럼 `@태그`로 특정 릴리스를 지정할 수 있습니다(`internal/pkg.SplitSpec`, `GetMetadataAt`).
+  - `dependency_constraints` 제약은 이제 제약을 만족하는 **가장 높은 릴리스**를 선택합니다(`GetMetadataMatching`). 최신 릴리스가 제약을 벗어나도 `v0.2.x` 같은 이전 릴리스를 설치합니다.
+  - `ppm install --locked name@version`은 `ppm.lock`의 버전과 일치할 때만 설치하고, 다르면 오류로 알립니다(`selectLockedPackages`).
+- **릴리스 서명 도구: `ppm package keygen` / `ppm package sign`**
+  - `keygen`은 Ed25519 키 쌍을 생성해 개인키를 `0600` 파일로 저장하고 `signature_public_key`용 공개키(base64)를 출력합니다.
+  - `sign`은 아카이브마다 `{파일}.sha256`과 `{파일}.sig`를 생성해 `require_checksum`·`require_signature` 검증에 바로 사용할 수 있습니다(`internal/pkg/sign.go`).
+- **병렬 설치**: `ppm install --concurrency N`(기본 4)으로 여러 패키지를 동시에 내려받고 설치합니다. 같은 바이너리 이름(패키지 기본 이름 또는 `bin_name`)을 쓰는 패키지는 캐시·압축 해제·링크 경로가 겹치므로 입력 순서대로 직렬 처리하고, 실패 목록은 입력 순서를 유지하며 `--atomic` 롤백도 그대로 동작합니다(`internal/app/install.go`).
+- **`ppm config set`으로 모든 설정 키 변경**: `registries`, `trusted_owners`(쉼표 구분 목록), `require_checksum`, `require_signature`(true/false), `signature_public_key`(Ed25519 공개키 검증)를 지원합니다.
+- **커버리지 하한 게이트**: `task coverage:check`(기본 65%, `COVERAGE_MIN`으로 조정)를 추가하고 `task verify`와 CI에 포함했습니다.
+- **`ppm doctor --fix`**: 누락된 install/packages 디렉터리를 만들고 `config.yaml`·`credentials`·설정 디렉터리 권한을 `0600`/`0700`으로 조정합니다. `--fix` 없이는 경고/실패만 보고합니다.
+- **캐시 선별 삭제**: `ppm cache clean --older-than 168h`, `--max-size 500MB`(예: `500MB`, `1GiB`)로 오래된 파일부터 정리합니다.
+- **`ppm lock --verify`**: `ppm.lock`의 각 항목을 해당 태그 메타데이터와 대조해 체크섬 불일치·릴리스 부재를 실패로 보고하고, 체크섬이 없는 항목은 경고합니다.
+- **API 재시도/백오프**: 레지스트리 API의 `429`/`5xx` 응답을 `Retry-After`(최대 30초) 또는 지수 백오프로 최대 3회 시도(2회 재시도)합니다. 자산 다운로드는 자체 재시도 루프를 유지해 중첩 재시도하지 않습니다.
+- **lock 검증 강화**: `ppm lock --verify`는 체크섬·소스 URL 불일치를 실패로, lock에 체크섬이 있으나 레지스트리에 없거나 lock에 체크섬이 없는 경우를 각각 실패/경고로 보고합니다.
+- **Windows tar 심볼릭 링크 처리**: 심볼릭 링크 항목을 만들 수 없는 플랫폼에서는 설치를 실패시키지 않고 경고를 남기고 건너뜁니다.
+- **Device Flow 테스트**: 인증 코드 요청 실패, `authorization_pending`/`slow_down`/`access_denied`/`expired_token`, `gh` 재사용, `Logout`·`Status` 경로를 테스트로 고정했습니다.
+
 ## [0.2.15] - 2026-12-17
 
 ### 수정 사항 (Fixed)

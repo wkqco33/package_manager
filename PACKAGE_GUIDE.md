@@ -43,6 +43,7 @@ GitHub Release의 Assets 섹션에 업로드할 때 아래 명명 규칙을 준�
 {bin_name}_{os}_{arch}.{확장자}
 ```
 * 예: `my-tool_linux_amd64.tar.gz`, `my-tool_darwin_arm64.tar.gz`, `my-tool_windows_amd64.zip`
+* tar 아카이브의 심볼릭 링크 항목은 Windows에서 생성할 수 없어 경고 후 건너뜁니다. Windows 자산은 심볼릭 링크 없이 패키징하세요.
 
 ### 플랫폼별 키워드 매칭 기준
 
@@ -89,6 +90,8 @@ GitHub Release의 Assets 섹션에 업로드할 때 아래 명명 규칙을 준�
 * **`author`**: 패키지 작성자 또는 유지보수자 정보입니다.
 * **`homepage`**: 패키지 관련 문서 또는 웹사이트 URL입니다.
 * **`dependencies`**: 패키지 동작에 필요한 다른 `ppm` 패키지들의 의존성 제약 목록입니다 (`owner/repo: constraint`).
+  값이 비어 있으면 최신 릴리스를 사용합니다.  `^` `~` `>=` `<=` `>` `<` `=` 연산자를 조합할 수 있으며(공백으로 AND), 제약을 만족하는 **가장 높은 릴리스**가 선택됩니다.
+  특정 버전으로 고정하려면 제약을 `=1.2.3`으로 적거나 목록 형식(`"dependencies": ["owner/lib@v1.2.3"]`)으로 `@태그`를 지정합니다.
 
 ### 매니페스트 초기화 (`ppm package init`)
 새 프로젝트 디렉토리에서 매니페스트를 대화형/플래그로 손쉽게 생성할 수 있습니다.
@@ -130,6 +133,24 @@ ppm manifest validate [ppm.json 경로]
 * **파일 이름**: `{아카이브파일명}.sig` (예: `my-tool_linux_amd64.tar.gz.sig`)
 * 사용자가 `require_signature: true` 및 `signature_public_key`를 설정한 경우 공개키를 통해 서명을 자동 검증합니다.
 
+### 3) `ppm`으로 체크섬·서명 생성
+`ppm`은 배포용 `.sha256`과 `.sig`를 직접 생성하는 명령을 제공합니다. 외부 도구 없이 한 번에 만들 수 있습니다.
+
+```bash
+# 1) 최초 1회: 서명 키 쌍 생성 (개인키는 0600 파일로 저장, 공개키는 표준출력)
+ppm package keygen --out ppm-signing.key   # --force로 덮어쓰기, 심볼릭 링크는 거부
+
+# 2) 릴리스 아카이브마다 .sha256 / .sig 생성
+ppm package sign dist/*.tar.gz dist/*.zip --key ppm-signing.key
+```
+
+* `keygen`이 출력한 공개키(base64)를 `config.yaml`의 `signature_public_key`에 설정하면 됩니다.
+  또는 `ppm config set signature_public_key <base64>`를 사용합니다.
+* 개인키 파일은 저장소에 커밋하지 말고 CI 시크릿(예: GitHub Actions secret)으로 보관하고,
+  워크플로우에서 파일로 내려받아 `--key`로 지정하세요.
+* 서명 검증은 아카이브 전체 내용을 대상으로 하므로 아카이브를 압축 해제하거나 다시 만들면 서명이 무효가 됩니다.
+  릴리스에 업로드할 최종 아카이브를 만든 뒤 서명하세요.
+
 ---
 
 ## 6. GitHub 릴리스 등록 워크플로우
@@ -152,6 +173,11 @@ my-tool_darwin_arm64.tar.gz
 my-tool_darwin_arm64.tar.gz.sha256
 my-tool_windows_amd64.zip
 my-tool_windows_amd64.zip.sha256
+my-tool_linux_amd64.tar.gz.sig
+my-tool_linux_arm64.tar.gz.sig
+my-tool_darwin_amd64.tar.gz.sig
+my-tool_darwin_arm64.tar.gz.sig
+my-tool_windows_amd64.zip.sig
 ```
 
 5. **Publish release**를 클릭하여 릴리스를 배포합니다.
@@ -219,6 +245,12 @@ ppm install <owner>/<repo>
 # 4. 설치된 패키지 및 바이너리 검증
 ppm verify
 ppm doctor
+ppm doctor --fix   # 누락 디렉터리 생성·설정 권한 조정
+ppm lock --verify  # ppm.lock 항목을 레지스트리와 대조 (lock 사용 시)
+
+# 고정 버전·태그 확인
+ppm info <owner>/<repo>@v1.0.0
+ppm install --dry-run <owner>/<repo>@v1.0.0
 
 # 5. 설치된 패키지 실행 확인
 which <bin_name>

@@ -118,7 +118,13 @@ ppm install --from-source owner/repo
 
 ```bash
 ppm install owner/repo1 owner/repo2
+ppm install owner/repo@v1.2.3          # 특정 릴리스 태그로 고정 설치
+ppm install owner/repo1 owner/repo2 --concurrency 4  # 동시에 내려받을 패키지 수 (기본값 4)
 ```
+
+- `owner/repo@v1.2.3`처럼 `@태그`를 붙이면 최신 릴리스 대신 해당 릴리스에서 에셋·체크섬·서명을 조회합니다.
+- 의존성 제약(패키지 `ppm.json`의 `dependencies` 맵, 예: `{"owner/lib": "^0.2.0"}`)은 제약을 만족하는 **가장 높은 릴리스**를 선택합니다. 최신 릴리스가 `v0.3.0`이어도 `^0.2.0` 제약이면 `v0.2.x` 중 최신을 고릅니다. 릴리스 목록 조회가 실패하면 최신 릴리스를 조회한 뒤 제약을 검증해, 제약을 어기는 버전은 설치하지 않습니다.
+- `--locked`와 함께 `@태그`를 지정하면 `ppm.lock`의 버전과 일치할 때만 설치합니다.
 
 ### 3. 패키지 목록 및 정보 확인
 
@@ -133,9 +139,11 @@ ppm list --json   # 자동화용 JSON 출력
 ppm apps --json   # 기본 앱 목록을 JSON으로 출력 (설치 상태 포함)
 ppm info owner/repo  # 원격 레지스트리의 패키지 상세 정보 확인
 ppm info owner/repo --json
+ppm info owner/repo@v1.2.3  # 특정 릴리스 태그 정보 조회
 ppm search port   # GitHub 패키지 저장소 검색
 ppm search port --json
-ppm doctor         # 설정·경로·설치 상태 진단
+ppm doctor         # 설정·경로·권한·설치 상태 진단
+ppm doctor --fix   # 누락된 디렉터리 생성 + config.yaml/credentials 권한 0600 조정
 ppm verify         # 설치된 패키지와 바이너리 검증
 ppm completion bash # Bash 자동완성 스크립트 생성
 ```
@@ -151,6 +159,7 @@ ppm update --check      # 업데이트 없이 변경 가능 버전 확인
 ppm outdated            # 업데이트 가능한 패키지 목록
 ppm changelog owner/repo # 최신 릴리스 노트 확인
 ppm lock owner/repo    # 버전과 의존성을 ppm.lock에 기록
+ppm lock --verify      # ppm.lock 항목을 레지스트리의 해당 태그 메타데이터와 대조
 ppm install --locked owner/repo  # lockfile 기준으로 설치
 ppm install --locked --offline owner/repo  # 캐시에서만 설치
 ppm install --atomic owner/repo1 owner/repo2  # 전체 성공 시에만 변경
@@ -180,7 +189,9 @@ ppm self-update
 
 # 다운로드 캐시 관리
 ppm cache list
-ppm cache clean
+ppm cache clean                          # 전체 삭제
+ppm cache clean --older-than 168h        # 7일 넘은 파일만 삭제
+ppm cache clean --max-size 500MB         # 총 크기가 상한을 넘으면 오래된 파일부터 삭제
 ```
 
 ### 6. 패키지 개발 및 가이드 확인
@@ -192,7 +203,15 @@ ppm package              # 패키지 등록 및 배포 가이드(PACKAGE_GUIDE.m
 ppm package init         # 현재 디렉토리에 ppm.json 매니페스트 생성
 ppm package init ./path --bin-name my-app # 특정 경로 및 바이너리명 지정 생성
 ppm package validate     # ppm.json 매니페스트 유효성 검증
+ppm package keygen       # Ed25519 서명 키 쌍 생성 (ppm-signing.key 0600 + 공개키 출력)
+ppm package keygen --out ci.key --force    # 다른 경로/덮어쓰기 (심볼릭 링크는 거부)
+ppm package sign dist/*.tar.gz --key ci.key  # .sha256 / .sig 생성 (-k/--key)
 ```
+
+`ppm package keygen`은 개인키를 `ppm-signing.key`(기본값, 권한 `0600`)에 저장하고 `signature_public_key`에
+넣을 공개키(base64)를 출력합니다. `ppm package sign`은 각 아카이브 옆에 `{아카이브}.sha256`과
+`{아카이브}.sig`를 만들어 GitHub Release에 함께 업로드하면 `require_checksum`·`require_signature` 검증에 사용됩니다.
+개인키 파일은 저장소에 커밋하지 말고 CI 시크릿으로 보관하세요.
 
 ## 설정 상세 (`config.yaml`)
 
@@ -215,9 +234,16 @@ ppm config set auth_token <your-personal-access-token> # 호환성 유지, 셸 �
 printf '%s\n' "$GITHUB_TOKEN" | ppm config set auth_token --password-stdin
 ppm config set auth_token --password-file "$HOME/.config/ppm/token"
 ppm config set install_path ~/.local/bin
+ppm config set require_checksum true
+ppm config set require_signature true
+ppm config set signature_public_key <base64-ed25519-public-key>
+ppm config set registries "https://mirror.example.com,https://backup.example.com"
+ppm config set trusted_owners "wkqco33, partner"
 ```
 
 `ppm config set`은 설정 파일이 아직 없으면 기본 설정을 생성한 뒤 지정한 값을 저장합니다.
+또한 `ppm config set`은 `config.yaml`에 실제로 저장된 값만 유지하며, 환경 변수·credential store·`gh`에서
+해석된 토큰을 파일에 기록하지 않습니다.
 
 - `registry_url`: 기본 레지스트리 API URL (기본값: `https://api.github.com`).
 - `registries`: 기본 레지스트리 실패 시 순서대로 시도할 mirror API URL 목록입니다. 마지막에는 GitHub 공개 API가 자동으로 시도됩니다.
@@ -229,8 +255,11 @@ ppm config set install_path ~/.local/bin
 - `signature_public_key`: 서명 검증에 사용할 Ed25519 공개키(base64). `require_signature` 또는 서명 asset이 있는 패키지 설치에 필요합니다.
 - `install_path`: 바이너리가 설치될 경로 (기본값: `~/.local/bin` 또는 Windows 사용자 홈 `.local\bin`)
 
-`trusted_owners`·`registries`·`require_checksum`·`require_signature`·`signature_public_key`는 `ppm config set` 대상이 아니므로
-`config.yaml`을 직접 편집합니다. 키 이름과 예시는 [config.yaml.example](config.yaml.example)에 있습니다.
+모든 키(`registry_url`, `registries`, `trusted_owners`, `require_checksum`, `require_signature`,
+`signature_public_key`, `auth_token`, `install_path`)를 `ppm config set`으로 변경할 수 있습니다.
+목록 키(`registries`, `trusted_owners`)는 쉼표로 구분하며 빈 값을 주면 목록을 비웁니다.
+`signature_public_key`는 Ed25519 공개키(base64)만 허용하고, `require_*` 키는 `true`/`false`만 허용합니다(대소문자 무시).
+키 이름과 예시는 [config.yaml.example](config.yaml.example)에 있습니다.
 
 ### 인증 소스 우선순위와 `ppm auth logout`
 
@@ -263,15 +292,22 @@ GitHub 로그인 상태: GitHub CLI (gh)
 `--password-stdin`과 `--password-file`은 토큰을 positional argument로 전달하지 않아
 셸 history 및 프로세스 목록 노출을 줄입니다.
 
+## 아카이브·네트워크 동작 참고
+
+- tar 아카이브의 심볼릭 링크 항목은 Windows에서 생성할 수 없으므로 경고를 남기고 건너뜁니다. 실행 파일 자체가 심볼릭 링크 항목인 패키지는 Windows에서 링크 단계에서 실패하므로 심볼릭 링크 없이 패키징하세요.
+- 레지스트리 API가 `429`/`5xx`를 반환하면 `Retry-After`(최대 30초) 또는 지수 백오프로 최대 3회 시도(2회 재시도)합니다. 자산 다운로드는 자체 재시도 루프를 사용해 중첩 재시도하지 않습니다.
+- `ppm lock --verify`는 각 항목의 태그를 다시 조회해 체크섬이 다르면 실패하고, lock에 체크섬이 없으면 경고합니다.
+
 ## 개발
 
 ```bash
-task verify     # 전체 게이트: fmt:check, go vet, test, test-race, build
+task verify     # 전체 게이트: fmt:check, go vet, test, test-race, coverage:check, build
 task test       # 전체 테스트
 task test-race  # race detector 포함 테스트
 task lint       # go vet
 task fmt:check  # gofmt 적용이 필요한 파일 검사
 task coverage   # 패키지별 커버리지
+task coverage:check  # 전체 커버리지 하한(기본 65%, COVERAGE_MIN으로 조정) 검사
 task build      # 로컬 빌드
 ```
 
