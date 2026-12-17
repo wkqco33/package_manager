@@ -1,6 +1,6 @@
 # 변경 이력 (CHANGELOG.md)
 
-## [Unreleased]
+## [0.2.17] - 2026-12-17
 
 ### 개선 사항 (Refactoring)
 
