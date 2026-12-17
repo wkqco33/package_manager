@@ -1,6 +1,6 @@
 # 변경 이력 (CHANGELOG.md)
 
-## [Unreleased]
+## [0.2.16] - 2026-12-17
 
 ### 수정 사항 (Fixed)
 
