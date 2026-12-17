@@ -35,7 +35,7 @@ jobs:
         run: task verify
 
       - name: Check test coverage
-        run: task coverage
+        run: task coverage:check
 
       - name: Cross-compile release targets
         run: task build-all

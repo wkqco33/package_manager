@@ -66,6 +66,32 @@ tasks:
     cmds:
       - go test -cover ./...
 
+  coverage:check:
+    desc: 전체 커버리지가 기준(기본 65%) 이상인지 검사 (COVERAGE_MIN으로 조정)
+    cmds:
+      - |
+        set -e
+        go test -coverprofile=coverage.out ./... >/dev/null
+        summary="$(go tool cover -func=coverage.out)"
+        last=""
+        while IFS= read -r line; do last="$line"; done <<EOF
+        $summary
+        EOF
+        percent=""
+        for field in $last; do percent="$field"; done
+        percent="${percent%\%}"
+        whole="${percent%%.*}"
+        fraction="${percent#*.}"
+        if [ "$fraction" = "$percent" ]; then fraction="0"; fi
+        tenths=$((whole * 10 + ${fraction%"${fraction#?}"}))
+        minimum="{{.COVERAGE_MIN | default "65"}}"
+        limit=$((minimum * 10))
+        echo "total coverage: ${percent}% (minimum: ${minimum}%)"
+        if [ "$tenths" -lt "$limit" ]; then
+          echo "total coverage ${percent}% is below the ${minimum}% minimum"
+          exit 1
+        fi
+
   fmt:
     desc: Go 코드 스타일 정렬
     cmds:
@@ -83,12 +109,13 @@ tasks:
         fi
 
   verify:
-    desc: 전체 검증 게이트 (fmt 검사, vet, test, race, build)
+    desc: 전체 검증 게이트 (fmt 검사, vet, test, race, coverage, build)
     cmds:
       - task: fmt:check
       - task: lint
       - task: test
       - task: test-race
+      - task: coverage:check
       - task: build
 
   install:
