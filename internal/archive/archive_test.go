@@ -171,3 +171,25 @@ func TestTarArchiver_Link(t *testing.T) {
 		t.Errorf("Nested link not created: %v", err)
 	}
 }
+
+func TestTarArchiverSkipsSymlinksWhenUnsupported(t *testing.T) {
+	old := symlinksSupported
+	t.Cleanup(func() { symlinksSupported = old })
+	symlinksSupported = false
+
+	data := createTarGZ(t, []tar.Header{
+		{Name: "tool", Mode: 0755, Size: 6},
+		{Name: "tool-link", Typeflag: tar.TypeSymlink, Linkname: "tool"},
+	}, []string{"binary"})
+
+	destDir := t.TempDir()
+	if err := (&TarArchiver{}).Extract(bytes.NewReader(data), destDir); err != nil {
+		t.Fatalf("Extract failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(destDir, "tool")); err != nil {
+		t.Fatalf("regular file was not extracted: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(destDir, "tool-link")); !os.IsNotExist(err) {
+		t.Fatalf("symlink entry was created even though symlinks are unsupported: %v", err)
+	}
+}

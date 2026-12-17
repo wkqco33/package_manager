@@ -12,8 +12,14 @@ import (
 	"strings"
 
 	"github.com/wkqco33/package_manager/internal/apperr"
+	"github.com/wkqco33/package_manager/internal/logger"
 	"github.com/wkqco33/package_manager/internal/pkg"
 )
+
+// symlinksSupported reports whether extracted symlink entries can be created.
+// Windows cannot create them without elevated privileges, so those entries are
+// skipped with a warning instead of failing the whole install.
+var symlinksSupported = runtime.GOOS != "windows"
 
 // TarArchiver implements pkg.Archiver for .tar.gz archives.
 type TarArchiver struct{}
@@ -109,8 +115,9 @@ func (a *TarArchiver) Extract(r io.Reader, destDir string) error {
 			if err := ensureWithinRoot(destDir, linkTarget); err != nil {
 				return apperr.Wrap(apperr.CodeArchive, err, "unsafe archive symlink target %q", header.Linkname)
 			}
-			if runtime.GOOS == "windows" {
-				return apperr.New(apperr.CodeArchive, "symbolic links are not supported in archives on Windows")
+			if !symlinksSupported {
+				logger.Warn("skipping symbolic link %q: symbolic links are not supported on this platform", header.Name)
+				continue
 			}
 			if err := os.Symlink(header.Linkname, target); err != nil {
 				return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create symlink %s", header.Name)
