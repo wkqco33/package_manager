@@ -48,7 +48,9 @@ func (a *failingNameArchiver) Extract(_ io.Reader, dest string) error {
 }
 
 func (a *failingNameArchiver) Link(_, binName, _ string) error {
-	if a.failFor[binName] {
+	// Windows appends ".exe" to the linked binary name.
+	name := strings.TrimSuffix(binName, filepath.Ext(binName))
+	if a.failFor[binName] || a.failFor[name] {
 		return os.ErrInvalid
 	}
 	return nil
