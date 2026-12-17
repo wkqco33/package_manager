@@ -173,9 +173,8 @@ func TestTarArchiver_Link(t *testing.T) {
 }
 
 func TestTarArchiverSkipsSymlinksWhenUnsupported(t *testing.T) {
-	old := symlinksSupported
-	t.Cleanup(func() { symlinksSupported = old })
-	symlinksSupported = false
+	disabled := false
+	archiver := &TarArchiver{SymlinksSupported: &disabled}
 
 	data := createTarGZ(t, []tar.Header{
 		{Name: "tool", Mode: 0755, Size: 6},
@@ -183,7 +182,7 @@ func TestTarArchiverSkipsSymlinksWhenUnsupported(t *testing.T) {
 	}, []string{"binary"})
 
 	destDir := t.TempDir()
-	if err := (&TarArchiver{}).Extract(bytes.NewReader(data), destDir); err != nil {
+	if err := archiver.Extract(bytes.NewReader(data), destDir); err != nil {
 		t.Fatalf("Extract failed: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(destDir, "tool")); err != nil {

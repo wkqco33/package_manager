@@ -36,10 +36,7 @@ var (
 	commandOutput = func(name string, args ...string) ([]byte, error) {
 		return exec.Command(name, args...).Output()
 	}
-	// devicePollIntervalFloor is the fallback polling interval when GitHub does
-	// not send one; tests shorten it so the device flow stays fast.
-	devicePollIntervalFloor = 5 * time.Second
-	openBrowser             = func(rawURL string) error {
+	openBrowser = func(rawURL string) error {
 		var name string
 		var args []string
 		switch runtime.GOOS {
@@ -183,12 +180,18 @@ func tokenFromGitHubCLI() (string, error) {
 
 // Login reuses gh auth first and runs the OAuth Device Flow if that fails.
 func Login(ctx context.Context, out io.Writer) error {
+	return loginWithPollFloor(ctx, out, defaultDevicePollIntervalFloor)
+}
+
+// loginWithPollFloor reuses the GitHub CLI session when present and otherwise
+// runs the device flow with an explicit polling floor.
+func loginWithPollFloor(ctx context.Context, out io.Writer, pollFloor time.Duration) error {
 	if _, err := tokenFromGitHubCLI(); err == nil {
 		fmt.Fprintln(out, "기존 GitHub CLI 인증을 사용합니다.")
 		fmt.Fprintln(out, "ppm은 별도 토큰을 저장하지 않으므로, 이후 명령은 계속 gh 토큰을 사용합니다.")
 		return nil
 	}
-	return deviceLogin(ctx, out)
+	return deviceLoginWithPollFloor(ctx, out, pollFloor)
 }
 
 type deviceResponse struct {
@@ -209,7 +212,17 @@ type tokenResponse struct {
 	Interval         int    `json:"interval"`
 }
 
+// defaultDevicePollIntervalFloor is the fallback polling interval when GitHub
+// does not send one.
+const defaultDevicePollIntervalFloor = 5 * time.Second
+
 func deviceLogin(ctx context.Context, out io.Writer) error {
+	return deviceLoginWithPollFloor(ctx, out, defaultDevicePollIntervalFloor)
+}
+
+// deviceLoginWithPollFloor runs the device flow with an explicit polling floor so
+// tests do not have to wait for the production default.
+func deviceLoginWithPollFloor(ctx context.Context, out io.Writer, pollFloor time.Duration) error {
 	form := url.Values{"client_id": {GitHubClientID}, "scope": {"repo"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, deviceCodeURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -241,7 +254,7 @@ func deviceLogin(ctx context.Context, out io.Writer) error {
 
 	interval := time.Duration(device.Interval) * time.Second
 	if interval <= 0 {
-		interval = devicePollIntervalFloor
+		interval = pollFloor
 	}
 	deadline := time.NewTimer(time.Duration(device.ExpiresIn) * time.Second)
 	defer deadline.Stop()

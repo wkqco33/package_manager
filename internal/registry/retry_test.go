@@ -9,16 +9,7 @@ import (
 	"time"
 )
 
-// isolateRetry keeps retry backoff negligible during tests.
-func isolateRetry(t *testing.T) {
-	t.Helper()
-	old := apiRetryBaseDelay
-	t.Cleanup(func() { apiRetryBaseDelay = old })
-	apiRetryBaseDelay = time.Millisecond
-}
-
 func TestDoRequestRetriesTransientStatuses(t *testing.T) {
-	isolateRetry(t)
 	var calls int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch atomic.AddInt32(&calls, 1) {
@@ -34,7 +25,7 @@ func TestDoRequestRetriesTransientStatuses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	g := &GitHubRegistry{URL: server.URL}
+	g := &GitHubRegistry{URL: server.URL, RetryBaseDelay: time.Millisecond}
 	resp, err := g.doRequest(http.MethodGet, server.URL+"/test", "application/json", nil, apiHTTPClient)
 	if err != nil {
 		t.Fatalf("doRequest failed: %v", err)
@@ -50,7 +41,6 @@ func TestDoRequestRetriesTransientStatuses(t *testing.T) {
 }
 
 func TestDoRequestStopsAfterMaxAttempts(t *testing.T) {
-	isolateRetry(t)
 	var calls int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&calls, 1)
@@ -58,7 +48,7 @@ func TestDoRequestStopsAfterMaxAttempts(t *testing.T) {
 	}))
 	defer server.Close()
 
-	g := &GitHubRegistry{URL: server.URL}
+	g := &GitHubRegistry{URL: server.URL, RetryBaseDelay: time.Millisecond}
 	resp, err := g.doRequest(http.MethodGet, server.URL+"/test", "application/json", nil, apiHTTPClient)
 	if err != nil {
 		t.Fatalf("doRequest failed: %v", err)
@@ -74,7 +64,6 @@ func TestDoRequestStopsAfterMaxAttempts(t *testing.T) {
 }
 
 func TestDoRequestDoesNotRetryClientErrors(t *testing.T) {
-	isolateRetry(t)
 	var calls int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&calls, 1)
@@ -82,7 +71,7 @@ func TestDoRequestDoesNotRetryClientErrors(t *testing.T) {
 	}))
 	defer server.Close()
 
-	g := &GitHubRegistry{URL: server.URL}
+	g := &GitHubRegistry{URL: server.URL, RetryBaseDelay: time.Millisecond}
 	resp, err := g.doRequest(http.MethodGet, server.URL+"/test", "application/json", nil, apiHTTPClient)
 	if err != nil {
 		t.Fatalf("doRequest failed: %v", err)
@@ -95,16 +84,22 @@ func TestDoRequestDoesNotRetryClientErrors(t *testing.T) {
 }
 
 func TestAPIRetryDelayHonoursRetryAfter(t *testing.T) {
+	g := &GitHubRegistry{RetryBaseDelay: 250 * time.Millisecond}
 	resp := &http.Response{Header: http.Header{"Retry-After": []string{"2"}}}
-	if got := apiRetryDelay(resp, 0); got != 2*time.Second {
+	if got := g.apiRetryDelay(resp, 0); got != 2*time.Second {
 		t.Fatalf("apiRetryDelay = %v, want 2s from Retry-After", got)
 	}
 	resp.Header.Set("Retry-After", "3600")
-	if got := apiRetryDelay(resp, 0); got != apiMaxRetryDelay {
+	if got := g.apiRetryDelay(resp, 0); got != apiMaxRetryDelay {
 		t.Fatalf("apiRetryDelay = %v, want the %v cap", got, apiMaxRetryDelay)
 	}
 	resp.Header.Del("Retry-After")
-	if got := apiRetryDelay(resp, 2); got != apiRetryBaseDelay<<2 {
+	if got := g.apiRetryDelay(resp, 2); got != 250*time.Millisecond<<2 {
 		t.Fatalf("apiRetryDelay = %v, want exponential backoff", got)
+	}
+	// Without an override the default step is used.
+	defaultRegistry := &GitHubRegistry{}
+	if got := defaultRegistry.retryBaseDelay(); got != defaultAPIRetryBaseDelay {
+		t.Fatalf("retryBaseDelay = %v, want the default", got)
 	}
 }

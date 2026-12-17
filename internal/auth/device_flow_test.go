@@ -19,14 +19,13 @@ func isolateDeviceFlow(t *testing.T, handler http.Handler) *httptest.Server {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	oldDevice, oldToken, oldBrowser, oldFloor := deviceCodeURL, tokenURL, openBrowser, devicePollIntervalFloor
+	oldDevice, oldToken, oldBrowser := deviceCodeURL, tokenURL, openBrowser
 	t.Cleanup(func() {
-		deviceCodeURL, tokenURL, openBrowser, devicePollIntervalFloor = oldDevice, oldToken, oldBrowser, oldFloor
+		deviceCodeURL, tokenURL, openBrowser = oldDevice, oldToken, oldBrowser
 	})
 	deviceCodeURL = server.URL + "/device/code"
 	tokenURL = server.URL + "/access_token"
 	openBrowser = func(string) error { return nil }
-	devicePollIntervalFloor = time.Millisecond
 	return server
 }
 
@@ -66,7 +65,7 @@ func TestDeviceLoginStoresTokenAfterPendingPolls(t *testing.T) {
 	t.Cleanup(func() { store = oldStore })
 
 	var out strings.Builder
-	if err := deviceLogin(context.Background(), &out); err != nil {
+	if err := deviceLoginWithPollFloor(context.Background(), &out, time.Millisecond); err != nil {
 		t.Fatalf("deviceLogin failed: %v", err)
 	}
 
@@ -94,7 +93,7 @@ func TestDeviceLoginKeepsPollingAfterSlowDown(t *testing.T) {
 	// must return the context error instead of failing the flow.
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	err := deviceLogin(ctx, &strings.Builder{})
+	err := deviceLoginWithPollFloor(ctx, &strings.Builder{}, time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want the context deadline", err)
 	}
@@ -106,7 +105,7 @@ func TestDeviceLoginExpiresWhenCodeTimesOut(t *testing.T) {
 	store = &memoryStore{}
 	t.Cleanup(func() { store = oldStore })
 
-	err := deviceLogin(context.Background(), &strings.Builder{})
+	err := deviceLoginWithPollFloor(context.Background(), &strings.Builder{}, time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "만료") {
 		t.Fatalf("error = %v, want an expiry error", err)
 	}
@@ -129,7 +128,7 @@ func TestDeviceLoginReportsTerminalErrors(t *testing.T) {
 			store = &memoryStore{}
 			t.Cleanup(func() { store = oldStore })
 
-			err := deviceLogin(context.Background(), &strings.Builder{})
+			err := deviceLoginWithPollFloor(context.Background(), &strings.Builder{}, time.Millisecond)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want it to mention %q", err, tc.want)
 			}
@@ -142,7 +141,7 @@ func TestDeviceLoginRejectsDeviceCodeEndpointFailure(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 
-	err := deviceLogin(context.Background(), &strings.Builder{})
+	err := deviceLoginWithPollFloor(context.Background(), &strings.Builder{}, time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Fatalf("error = %v, want the HTTP status to be reported", err)
 	}
@@ -154,7 +153,7 @@ func TestDeviceLoginRejectsIncompleteDeviceCodeResponse(t *testing.T) {
 		fmt.Fprint(w, `{"user_code":"ABCD"}`)
 	}))
 
-	if err := deviceLogin(context.Background(), &strings.Builder{}); err == nil {
+	if err := deviceLoginWithPollFloor(context.Background(), &strings.Builder{}, time.Millisecond); err == nil {
 		t.Fatal("expected an incomplete device code response to be rejected")
 	}
 }
@@ -183,7 +182,7 @@ func TestLoginFallsBackToDeviceFlowWithoutGitHubCLI(t *testing.T) {
 	store = &memoryStore{}
 	t.Cleanup(func() { commandOutput, store = oldCommand, oldStore })
 
-	if err := Login(context.Background(), &strings.Builder{}); err != nil {
+	if err := loginWithPollFloor(context.Background(), &strings.Builder{}, time.Millisecond); err != nil {
 		t.Fatalf("Login failed: %v", err)
 	}
 	if got := store.(*memoryStore).token; got != "gho_flow_token" {

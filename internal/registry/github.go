@@ -13,6 +13,8 @@ import (
 
 // GitHubRegistry implements pkg.RegistryFetcher for GitHub.
 type GitHubRegistry struct {
+	// RetryBaseDelay overrides the first retry backoff step. Zero uses the default.
+	RetryBaseDelay     time.Duration
 	Token              string
 	URL                string // default: https://api.github.com
 	Mirrors            []string
@@ -46,8 +48,8 @@ const apiMaxAttempts = 3
 // apiMaxRetryDelay caps a single retry wait so a bad Retry-After cannot hang the CLI.
 const apiMaxRetryDelay = 30 * time.Second
 
-// apiRetryBaseDelay is the first backoff step; tests shorten it.
-var apiRetryBaseDelay = 500 * time.Millisecond
+// defaultAPIRetryBaseDelay is the first backoff step for retryable API failures.
+const defaultAPIRetryBaseDelay = 500 * time.Millisecond
 
 var publicGitHubAPIURL = "https://api.github.com"
 
@@ -135,7 +137,7 @@ func (g *GitHubRegistry) sendRequest(method, url, acceptHeader string, extraHead
 		if !retryableStatus(resp.StatusCode) || attempt >= attempts-1 {
 			return resp, nil
 		}
-		delay := apiRetryDelay(resp, attempt)
+		delay := g.apiRetryDelay(resp, attempt)
 		resp.Body.Close()
 		time.Sleep(delay)
 	}
@@ -146,9 +148,17 @@ func retryableStatus(status int) bool {
 	return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError
 }
 
+// retryBaseDelay returns the configured first backoff step.
+func (g *GitHubRegistry) retryBaseDelay() time.Duration {
+	if g.RetryBaseDelay > 0 {
+		return g.RetryBaseDelay
+	}
+	return defaultAPIRetryBaseDelay
+}
+
 // apiRetryDelay prefers the server Retry-After hint and otherwise backs off
-// exponentially from apiRetryBaseDelay, capped at apiMaxRetryDelay.
-func apiRetryDelay(resp *http.Response, attempt int) time.Duration {
+// exponentially from the client's retry base delay, capped at apiMaxRetryDelay.
+func (g *GitHubRegistry) apiRetryDelay(resp *http.Response, attempt int) time.Duration {
 	if value := strings.TrimSpace(resp.Header.Get("Retry-After")); value != "" {
 		if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
 			delay := time.Duration(seconds) * time.Second
@@ -158,7 +168,7 @@ func apiRetryDelay(resp *http.Response, attempt int) time.Duration {
 			return delay
 		}
 	}
-	delay := apiRetryBaseDelay << attempt
+	delay := g.retryBaseDelay() << attempt
 	if delay > apiMaxRetryDelay {
 		return apiMaxRetryDelay
 	}
