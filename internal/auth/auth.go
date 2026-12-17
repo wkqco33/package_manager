@@ -36,7 +36,10 @@ var (
 	commandOutput = func(name string, args ...string) ([]byte, error) {
 		return exec.Command(name, args...).Output()
 	}
-	openBrowser = func(rawURL string) error {
+	// devicePollIntervalFloor is the fallback polling interval when GitHub does
+	// not send one; tests shorten it so the device flow stays fast.
+	devicePollIntervalFloor = 5 * time.Second
+	openBrowser             = func(rawURL string) error {
 		var name string
 		var args []string
 		switch runtime.GOOS {
@@ -238,7 +241,7 @@ func deviceLogin(ctx context.Context, out io.Writer) error {
 
 	interval := time.Duration(device.Interval) * time.Second
 	if interval <= 0 {
-		interval = 5 * time.Second
+		interval = devicePollIntervalFloor
 	}
 	deadline := time.NewTimer(time.Duration(device.ExpiresIn) * time.Second)
 	defer deadline.Stop()
