@@ -1,5 +1,14 @@
 # 변경 이력 (CHANGELOG.md)
 
+## [Unreleased]
+
+### 개선 사항 (Refactoring)
+
+- **서명 검증 메모리 사용 개선 ([verify.go](internal/pkg/verify.go), [archivebytes_mmap.go](internal/pkg/archivebytes_mmap.go))**
+  - `crypto/ed25519`는 전체 메시지 검증만 제공하므로 아카이브 전체를 메모리로 읽어야 했습니다. Linux/macOS/BSD에서는 파일을 읽기 전용으로 메모리 매핑해 힙 복사 없이 검증하고, 매핑이 불가능한 플랫폼은 정확한 크기의 버퍼로 한 번에 읽습니다.
+- **테스트용 전역 변수 제거**
+  - `RetryBaseDelay`(레지스트리 재시도 간격), `SymlinksSupported`(tar 심볼릭 링크 지원), `devicePollIntervalFloor`(Device Flow 폴링 간격)를 패키지 전역 변수 대신 클라이언트 필드·함수 인자로 전달해, 병렬 테스트에서도 데이터 레이스가 없도록 정리했습니다.
+
 ## [0.2.16] - 2026-12-17
 
 ### 수정 사항 (Fixed)
