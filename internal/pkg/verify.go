@@ -25,14 +25,16 @@ func verifySignature(file *os.File, encodedSignature, encodedPublicKey string) e
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	// crypto/ed25519 only exposes whole-message verification, so the archive is
-	// read into a single buffer. Signature verification is opt-in, and the
-	// checksum path stays streaming for the default install route.
-	data, err := io.ReadAll(file)
+	// crypto/ed25519 only exposes whole-message verification, so the archive has
+	// to be held in memory for the check. archiveBytes maps the file where the
+	// platform allows it so large signed downloads do not need a heap copy.
+	data, release, err := archiveBytes(file)
 	if err != nil {
 		return err
 	}
-	if !ed25519.Verify(ed25519.PublicKey(publicKey), data, signature) {
+	verified := ed25519.Verify(ed25519.PublicKey(publicKey), data, signature)
+	release()
+	if !verified {
 		return fmt.Errorf("signature does not match archive")
 	}
 	// The caller extracts the archive straight after verification, so the
@@ -41,6 +43,24 @@ func verifySignature(file *os.File, encodedSignature, encodedPublicKey string) e
 		return fmt.Errorf("failed to rewind archive after signature verification: %w", err)
 	}
 	return nil
+}
+
+// readArchiveBytes copies the whole archive into an exactly sized buffer. It is
+// the fallback for platforms without a read-only file mapping.
+func readArchiveBytes(file *os.File) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	size := info.Size()
+	if size <= 0 {
+		return []byte{}, nil
+	}
+	buf := make([]byte, size)
+	if _, err := io.ReadFull(file, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
 }
 
 func verifyChecksum(file *os.File, expected string) error {
