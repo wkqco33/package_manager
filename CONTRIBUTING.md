@@ -9,12 +9,10 @@
 3. 아래 검증을 실행합니다.
 
 ```bash
-task test
-task test-race
-task lint
-gofmt -l .
+task verify   # fmt:check, lint, test, test-race, build를 한 번에 실행
 ```
 
+개별 실행이 필요하면 `task fmt:check`, `task lint`, `task test`, `task test-race`, `task build`를 사용합니다.
 `gofmt -l .`이 아무 파일도 출력하지 않아야 합니다.
 
 ## Pull Request

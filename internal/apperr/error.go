@@ -4,11 +4,11 @@ import (
 	"fmt"
 )
 
-// ErrorCode는 애플리케이션 오류 유형을 나타냅니다.
+// ErrorCode identifies the application error type.
 type ErrorCode int
 
 const (
-	// 오류 코드 열거형
+	// Error code enumeration
 	CodeUnknown ErrorCode = iota
 	CodeConfig
 	CodeRegistry
@@ -37,7 +37,7 @@ func (c ErrorCode) String() string {
 	}
 }
 
-// AppError는 처리와 로깅을 위한 구조화 오류입니다.
+// AppError is a structured error for handling and logging.
 type AppError struct {
 	Code    ErrorCode
 	Message string
@@ -55,7 +55,7 @@ func (e *AppError) Unwrap() error {
 	return e.Err
 }
 
-// New는 내부 래핑 오류 없이 AppError를 생성합니다.
+// New creates an AppError without an inner wrapped error.
 func New(code ErrorCode, format string, args ...any) *AppError {
 	return &AppError{
 		Code:    code,
@@ -63,7 +63,7 @@ func New(code ErrorCode, format string, args ...any) *AppError {
 	}
 }
 
-// Wrap은 기존 오류를 감싸 AppError를 생성합니다.
+// Wrap creates an AppError that wraps an existing error.
 func Wrap(code ErrorCode, err error, format string, args ...any) *AppError {
 	return &AppError{
 		Code:    code,

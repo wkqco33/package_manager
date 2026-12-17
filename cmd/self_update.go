@@ -33,9 +33,9 @@ var selfUpdateCmd = &wcli.Command{
 		if err != nil {
 			return fmt.Errorf("현재 ppm 실행 경로를 확인할 수 없습니다: %w", err)
 		}
-		// 설정된 설치 경로를 우선 사용합니다. Unix에서 os.Executable()은
-		// 심볼릭 링크의 실제 대상을 반환할 수 있어 그대로 사용하면 패키지
-		// 저장소 내부에 새 링크를 만들 위험이 있습니다.
+		// Prefer the configured install path. On Unix, os.Executable() may return
+		// the real target of a symlink, so using it directly could create a new link
+		// inside the package repository.
 		installPath := cfg.InstallPath
 		if installPath == "" {
 			installPath = filepath.Dir(current)

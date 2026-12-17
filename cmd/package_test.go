@@ -12,7 +12,7 @@ import (
 )
 
 func TestPackageCommandShowsGuide(t *testing.T) {
-	// PackageGuide가 설정되어 있을 때 출력 확인
+	// Verify output when PackageGuide is set
 	origGuide := PackageGuide
 	defer func() { PackageGuide = origGuide }()
 

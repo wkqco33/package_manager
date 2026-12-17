@@ -9,13 +9,13 @@ import (
 func TestActiveDirFromLinkTarget(t *testing.T) {
 	packagesDir := filepath.Join("home", ".config", "ppm", "packages")
 
-	// packagesDir 내부를 가리키는 링크 → 직계 하위 디렉터리명 반환
+	// Link pointing inside packagesDir -> returns the direct child directory name
 	inside := filepath.Join(packagesDir, "repo-v1.0.0", "repo")
 	if got := activeDirFromLinkTarget(packagesDir, inside); got != "repo-v1.0.0" {
 		t.Errorf("내부 링크 대상에서 repo-v1.0.0을 기대했으나 %q", got)
 	}
 
-	// packagesDir 외부를 가리키는 링크 → 빈 문자열
+	// Link pointing outside packagesDir -> empty string
 	outside := filepath.Join("home", "other", "bin", "repo")
 	if got := activeDirFromLinkTarget(packagesDir, outside); got != "" {
 		t.Errorf("외부 링크 대상에서 빈 문자열을 기대했으나 %q", got)
@@ -23,7 +23,7 @@ func TestActiveDirFromLinkTarget(t *testing.T) {
 }
 
 func TestHashFileAndDirContainsMatchingFile(t *testing.T) {
-	// 설치 바이너리(원본) 생성
+	// Create the installed binary (original)
 	srcDir := t.TempDir()
 	srcFile := filepath.Join(srcDir, "installed")
 	content := []byte("identical-binary-content")
@@ -39,7 +39,7 @@ func TestHashFileAndDirContainsMatchingFile(t *testing.T) {
 		t.Fatalf("hashFile failed: %v", err)
 	}
 
-	// 동일 내용 파일을 (중첩 디렉터리에) 가진 패키지 디렉터리 → 매칭
+	// Package dir with an identical-content file (in a nested dir) -> match
 	matchDir := t.TempDir()
 	nested := filepath.Join(matchDir, "sub")
 	if err := os.MkdirAll(nested, 0755); err != nil {
@@ -52,7 +52,7 @@ func TestHashFileAndDirContainsMatchingFile(t *testing.T) {
 		t.Error("동일 내용 파일을 가진 디렉터리는 매칭되어야 합니다")
 	}
 
-	// 다른 내용 파일만 가진 디렉터리 → 미매칭
+	// Directory with only a different-content file -> no match
 	noMatchDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(noMatchDir, "other"), []byte("different content!!"), 0644); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestHashFileAndDirContainsMatchingFile(t *testing.T) {
 	}
 }
 
-// writeVersionDir는 packagesDir 하위에 버전 디렉터리와 바이너리(지정 내용)를 생성합니다.
+// writeVersionDir creates a version directory and binary of the given content under packagesDir.
 func writeVersionDir(t *testing.T, packagesDir, dirName, content string) {
 	t.Helper()
 	dir := filepath.Join(packagesDir, dirName)
@@ -74,15 +74,15 @@ func writeVersionDir(t *testing.T, packagesDir, dirName, content string) {
 	}
 }
 
-// TestCollectActiveDirs_Copy는 Windows 복사본 시나리오(심볼릭 링크 없음)에서
-// 설치된 바이너리와 내용이 같은 버전만 활성으로 감지되는지 검증합니다.
-// (이전 버그: readlink 전용 로직이라 Windows에서 활성 버전을 못 찾아 전부 삭제됨)
+// TestCollectActiveDirs_Copy verifies that in the Windows copy scenario (no symlink)
+// only the version matching the installed binary content is detected as active.
+// (Previous bug: readlink-only logic failed to find the active version on Windows and deleted all)
 func TestCollectActiveDirs_Copy(t *testing.T) {
 	packagesDir := t.TempDir()
 	writeVersionDir(t, packagesDir, "repo-v1.0.0", "current-binary")
 	writeVersionDir(t, packagesDir, "repo-v0.9.0", "old-binary")
 
-	// installPath에 현재 버전 바이너리의 복사본 배치
+	// Place a copy of the current version binary in installPath
 	installPath := t.TempDir()
 	if err := os.WriteFile(filepath.Join(installPath, "repo"), []byte("current-binary"), 0755); err != nil {
 		t.Fatal(err)
@@ -102,8 +102,8 @@ func TestCollectActiveDirs_Copy(t *testing.T) {
 	}
 }
 
-// TestPerformCleanUnused_PreservesActiveVersion은 clean이 활성 버전을 보존하고
-// 구버전만 삭제하는지 종단 검증합니다.
+// TestPerformCleanUnused_PreservesActiveVersion end-to-end verifies that clean keeps
+// the active version and deletes only older versions.
 func TestPerformCleanUnused_PreservesActiveVersion(t *testing.T) {
 	packagesDir := t.TempDir()
 	writeVersionDir(t, packagesDir, "repo-v1.0.0", "current-binary")
@@ -124,7 +124,7 @@ func TestPerformCleanUnused_PreservesActiveVersion(t *testing.T) {
 	}
 }
 
-// TestCollectActiveDirs_Symlink는 Unix 심볼릭 링크 시나리오를 검증합니다.
+// TestCollectActiveDirs_Symlink verifies the Unix symlink scenario.
 func TestCollectActiveDirs_Symlink(t *testing.T) {
 	packagesDir := t.TempDir()
 	writeVersionDir(t, packagesDir, "repo-v1.0.0", "current-binary")
@@ -134,7 +134,7 @@ func TestCollectActiveDirs_Symlink(t *testing.T) {
 	linkPath := filepath.Join(installPath, "repo")
 	target := filepath.Join(packagesDir, "repo-v1.0.0", "repo")
 	if err := os.Symlink(target, linkPath); err != nil {
-		// Windows 등 심볼릭 링크 생성 권한이 없으면 건너뜀
+		// Skip when symlink creation is not permitted (e.g. Windows)
 		t.Skipf("심볼릭 링크를 생성할 수 없어 건너뜁니다: %v", err)
 	}
 

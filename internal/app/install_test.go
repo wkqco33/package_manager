@@ -45,12 +45,12 @@ func TestPackageInstallerRequiresDependencies(t *testing.T) {
 	}
 }
 
-// isolateTestHome은 테스트별 임시 홈을 사용하도록 모든 경로 환경 변수를 격리합니다.
-// platform.GetPaths()는 HOME보다 APPDATA·LOCALAPPDATA·PPM_CONFIG_DIR·XDG_CONFIG_HOME
-// 같은 명시적 경로를 우선하므로, APPDATA·LOCALAPPDATA는 임시 홈 하위 경로로 명시하고
-// 나머지는 비웁니다. 그렇지 않으면 해당 변수가 설정된 CI 러너에서 모든 테스트가 실제
-// 홈·캐시 디렉터리를 공유해 실행 순서에 따라 서로 간섭합니다.
-// (LOCALAPPDATA를 비우면 Go 도구체인이 GOCACHE를 찾지 못하므로 비우지 않습니다.)
+// isolateTestHome isolates all path environment variables so each test uses a temporary home.
+// platform.GetPaths() prefers explicit paths like APPDATA, LOCALAPPDATA, PPM_CONFIG_DIR,
+// and XDG_CONFIG_HOME over HOME, so APPDATA and LOCALAPPDATA point under the temp home
+// and the rest are cleared. Otherwise, on CI runners where those are set, all tests
+// share the real home and cache directories and interfere by execution order.
+// (LOCALAPPDATA stays set; clearing it hides GOCACHE from the Go toolchain.)
 func isolateTestHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()

@@ -46,8 +46,8 @@ func Save(path string, packages []*pkg.Package) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal lockfile: %w", err)
 	}
-	// 임시 파일은 최종 파일과 같은 디렉터리에 만들어야 Windows에서도
-	// os.Rename이 디스크 간 이동으로 해석되지 않습니다.
+	// The temporary file must be created in the same directory as the final file so
+	// os.Rename is not interpreted as a cross-device move on Windows either.
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -68,8 +68,8 @@ func Save(path string, packages []*pkg.Package) error {
 		return err
 	}
 	if runtime.GOOS == "windows" {
-		// Windows는 대상 파일이 존재할 때 Rename을 허용하지 않으므로
-		// 기존 파일을 먼저 제거한 뒤 동일 디렉터리의 임시 파일을 이동합니다.
+		// Windows does not allow Rename when the target file exists, so
+		// remove the existing file first, then move the temp file from the same directory.
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("failed to replace lockfile: %w", err)
 		}

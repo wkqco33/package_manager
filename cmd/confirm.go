@@ -7,7 +7,7 @@ import (
 	"github.com/wkqco33/wcli/rich"
 )
 
-// confirmDestructiveAction은 테스트에서 입력과 TTY 판정을 주입할 수 있는 확인 함수입니다.
+// confirmDestructiveAction is the confirm function, with input and TTY checks injectable in tests.
 var confirmDestructiveAction = defaultConfirmDestructiveAction
 
 func requireDestructiveConfirmation(action string, bypass bool) error {

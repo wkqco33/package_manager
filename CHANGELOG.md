@@ -1,5 +1,44 @@
 # 변경 이력 (CHANGELOG.md)
 
+## [0.2.15] - 2026-12-17
+
+### 수정 사항 (Fixed)
+
+- **서명 검증 후 아카이브 추출 실패 수정 ([verify.go](internal/pkg/verify.go), [github_release.go](internal/registry/github_release.go))**
+  - `verifySignature`가 검증 후 파일 오프셋을 되감지 않아, 서명이 있는 패키지는 추출이 EOF에서 시작해 실패했습니다. 이제 검증 성공 후 오프셋을 0으로 되돌립니다.
+  - 서명·공개키 형식 오류는 아카이브를 읽기 전에 검증해 큰 다운로드에서 불필요한 읽기를 피합니다.
+  - `GetMetadata`가 설정된 `signature_public_key`를 패키지로 전달하지 않아, `.sig` asset이 있는 릴리스 설치가 항상 공개키 오류로 실패했습니다. 이제 서명과 함께 공개키를 전달합니다.
+- **디버그 로그 stderr 일관성 ([logger.go](internal/logger/logger.go))**
+  - `slog` 핸들러가 초기화 시점의 `os.Stderr`를 고정해, 다른 로그와 달리 stderr 리다이렉트를 따르지 않았습니다. 쓰기 시점의 `os.Stderr`를 사용하도록 수정했습니다.
+- **비활성화 상태 스피너 출력 제거 ([progress.go](internal/ui/progress.go))**
+  - 애니메이션이 꺼져 있거나 터미널이 아닌 환경에서 `Spinner.Stop`이 줄 지우기 이스케이프(`\r\033[K`)를 출력하던 문제를 수정했습니다.
+
+### 변경 사항 (Changed)
+
+- **오류 종류에 따른 종료 코드 구분 ([root.go](cmd/root.go), [main.go](main.go))**
+  - `cmd.Run`이 오류를 `cmd.PrintError`로 출력해 `[CODE] 메시지: 원인` 형태를 노출하고, `CodeInvalidInput`은 종료 코드 `2`, 그 밖의 오류는 `1`을 반환합니다. `main.go`의 직접 출력은 제거했습니다.
+- **아카이브·레지스트리 하드닝 ([zip.go](internal/archive/zip.go), [github_release.go](internal/registry/github_release.go), [github_assets.go](internal/registry/github_assets.go))**
+  - zip 항목의 권한에서 setuid/setgid/sticky 비트를 제거하고, 공개 릴리스 페이지 응답 크기를 4 MiB로 제한합니다.
+- **검증 게이트 통합 ([Taskfile.yml](Taskfile.yml), [ci.yml](.github/workflows/ci.yml), [release.yml](.github/workflows/release.yml))**
+  - `task verify`(fmt:check·lint·test·test-race·build)와 `task fmt:check`를 추가하고 CI가 `task verify`와 `task build-all`을 실행합니다.
+  - 릴리스 워크플로우는 태그 푸시에서도 포맷·vet·test·race 검증을 먼저 통과해야 빌드합니다.
+- **문서 동기화 ([AGENTS.md](AGENTS.md), [README.md](README.md), [config.yaml.example](config.yaml.example))**
+  - `config.yaml.example`과 README에 `require_signature`, `signature_public_key`, `ppm search`를 문서화했습니다.
+  - AGENTS.md의 구조·명령·게이트·언어 규칙을 실제 코드와 전역 규칙에 맞게 갱신했습니다.
+
+### 개선 사항 (Refactoring)
+
+- **대형 파일을 책임 단위로 분리 (동작 변경 없음)**
+  - `internal/registry/github.go` → `github.go`(클라이언트·HTTP), `github_release.go`(릴리스·검색 메타데이터), `github_assets.go`(asset 선택·사이드카·owner 신뢰), `github_download.go`(다운로드).
+  - `internal/pkg/package.go` → `package.go`(모델·제거·목록), `install.go`(설치 파이프라인), `verify.go`(체크섬·서명), `sourcebuild.go`(소스 빌드 폴백).
+- **테스트 추가**: `internal/apperr`·`internal/logger`·`internal/ui`(색상·진행바·스피너·ProgressReader) 테스트를 추가해 커버리지를 `apperr` 100%, `logger` 100%, `ui` 92.2%로 높였습니다.
+- **`CHANGELOG.md` 이력 정리**: 누락된 `0.2.12`(GitHub OAuth Device Flow 인증 추가) 섹션을 태그 이력으로 복원하고, 태그가 없는 `1.1.0` 항목에 표기를 추가했습니다.
+
+### 추가 사항 (Added)
+
+- **보안·롤백 회귀 테스트**: 신뢰 owner와 체크섬·서명 필수 설정, zip 경로 이탈·크기 제한·특수 권한, 바이너리 아카이버, credential `0600` 파일 fallback, `--atomic` 롤백, 종료 코드·오류 출력.
+- **`persistentStore` 주입 구조 ([auth.go](internal/auth/auth.go))**: keyring과 credential 경로를 필드로 분리해 파일 fallback을 격리 테스트할 수 있습니다.
+
 ## [0.2.14] - 2026-12-15
 
 ### 변경 사항 (Changed)
@@ -29,6 +68,15 @@
   - 그렇지 않으면 해당 변수가 설정된 CI 러너에서 모든 테스트가 러너의 실제 홈·캐시 디렉터리를 공유해, 이전 실행의 잔여물 때문에 실행 순서에 따라 실패했습니다.
   - 패키지 디렉터리와 캐시 디렉터리가 격리된 임시 홈 아래에 있는지 검증하는 테스트를 추가했습니다.
 
+## [0.2.12] - 2026-09-20
+
+### 추가 사항 (Features)
+
+- **GitHub OAuth Device Flow 인증 추가 ([auth.go](internal/auth/auth.go), [auth.go](cmd/auth.go))**
+  - `ppm auth login`으로 `gh` 인증을 재사용하거나 OAuth Device Flow로 로그인합니다.
+  - 토큰은 OS credential store에 저장하고, 사용할 수 없는 환경에서는 권한 `0600`의 `credentials` 파일을 fallback으로 사용합니다.
+  - `ppm auth status`로 현재 사용 중인 인증 소스를, `ppm auth logout`으로 ppm이 저장한 인증 정보를 삭제합니다.
+
 ## [0.2.11] - 2026-09-15
 
 ### 추가 사항 (Features)
@@ -46,7 +94,7 @@
   - `ppm apps` 커맨드로 ppm으로 설치 가능한 기본 앱 패키지 목록을 소개합니다.
   - 각 앱의 설명·홈페이지와 함께 설치 상태를 표시하며, `--json` 플래그로 자동화에 활용할 수 있습니다.
 
-## [1.1.0] - 2026-07-16
+## [1.1.0] - 2026-07-16 (태그 없음, 0.2.x 이전 버전 번호)
 
 ### 개선 사항 (Refactoring)
 

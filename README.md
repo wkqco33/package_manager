@@ -133,6 +133,8 @@ ppm list --json   # 자동화용 JSON 출력
 ppm apps --json   # 기본 앱 목록을 JSON으로 출력 (설치 상태 포함)
 ppm info owner/repo  # 원격 레지스트리의 패키지 상세 정보 확인
 ppm info owner/repo --json
+ppm search port   # GitHub 패키지 저장소 검색
+ppm search port --json
 ppm doctor         # 설정·경로·설치 상태 진단
 ppm verify         # 설치된 패키지와 바이너리 검증
 ppm completion bash # Bash 자동완성 스크립트 생성
@@ -195,6 +197,7 @@ ppm package validate     # ppm.json 매니페스트 유효성 검증
 ## 설정 상세 (`config.yaml`)
 
 설정 파일은 `ppm init`으로 생성할 수 있으며, 커맨드로 조회하거나 변경할 수도 있습니다.
+모든 키의 예시는 [config.yaml.example](config.yaml.example)에서 확인할 수 있습니다.
 
 ```bash
 # 현재 설정 확인 (auth_token은 보안을 위해 마스킹되어 출력됩니다)
@@ -222,7 +225,12 @@ ppm config set install_path ~/.local/bin
 - GitHub 인증은 `ppm auth login`을 권장합니다. `gh`가 설치되어 로그인되어 있으면 `gh auth token`을 재사용하고, 그렇지 않으면 GitHub OAuth Device Flow로 로그인합니다.
 - Device Flow 토큰은 운영체제 credential store에 저장하며, credential store를 사용할 수 없는 환경에서는 권한 `0600`의 설정 디렉터리 `credentials` 파일을 fallback으로 사용합니다.
 - `require_checksum`: Release의 `.sha256` 또는 `.sha256sum` asset을 필수로 검증합니다. 기본값은 `false`입니다.
+- `require_signature`: Release의 `.sig` 또는 `.asc` asset을 필수로 검증합니다. 기본값은 `false`입니다.
+- `signature_public_key`: 서명 검증에 사용할 Ed25519 공개키(base64). `require_signature` 또는 서명 asset이 있는 패키지 설치에 필요합니다.
 - `install_path`: 바이너리가 설치될 경로 (기본값: `~/.local/bin` 또는 Windows 사용자 홈 `.local\bin`)
+
+`trusted_owners`·`registries`·`require_checksum`·`require_signature`·`signature_public_key`는 `ppm config set` 대상이 아니므로
+`config.yaml`을 직접 편집합니다. 키 이름과 예시는 [config.yaml.example](config.yaml.example)에 있습니다.
 
 ### 인증 소스 우선순위와 `ppm auth logout`
 
@@ -258,12 +266,16 @@ GitHub 로그인 상태: GitHub CLI (gh)
 ## 개발
 
 ```bash
+task verify     # 전체 게이트: fmt:check, go vet, test, test-race, build
 task test       # 전체 테스트
 task test-race  # race detector 포함 테스트
 task lint       # go vet
+task fmt:check  # gofmt 적용이 필요한 파일 검사
 task coverage   # 패키지별 커버리지
 task build      # 로컬 빌드
 ```
+
+검증 규칙과 코드 스타일은 [AGENTS.md](AGENTS.md), 기여 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
 
 ## 라이선스
 

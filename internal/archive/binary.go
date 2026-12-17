@@ -10,15 +10,15 @@ import (
 	"github.com/wkqco33/package_manager/internal/pkg"
 )
 
-// BinaryArchiver는 압축되지 않은 단일 바이너리용 pkg.Archiver 구현체입니다.
+// BinaryArchiver implements pkg.Archiver for a single uncompressed binary.
 type BinaryArchiver struct {
 	BinName string
 }
 
-// BinaryArchiver가 pkg.Archiver를 구현하는지 확인
+// Verify that BinaryArchiver implements pkg.Archiver
 var _ pkg.Archiver = (*BinaryArchiver)(nil)
 
-// Extract는 리더의 내용을 destDir/BinName 파일로 직접 저장합니다.
+// Extract writes the reader's contents directly to destDir/BinName.
 func (a *BinaryArchiver) Extract(r io.Reader, destDir string) error {
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create dest directory")
@@ -38,7 +38,7 @@ func (a *BinaryArchiver) Extract(r io.Reader, destDir string) error {
 	return nil
 }
 
-// Link는 단일 바이너리를 심볼릭 링크하거나 복사합니다. (TarArchiver.Link와 유사함)
+// Link symlinks or copies a single binary. (Similar to TarArchiver.Link)
 func (a *BinaryArchiver) Link(extractedDir, binName, targetLinkPath string) error {
 	srcFile := filepath.Join(extractedDir, a.BinName)
 	if _, err := os.Stat(srcFile); os.IsNotExist(err) {
@@ -49,15 +49,15 @@ func (a *BinaryArchiver) Link(extractedDir, binName, targetLinkPath string) erro
 		return err
 	}
 
-	// 원본 실행 권한 부여
+	// Grant execute permission on the original file
 	os.Chmod(srcFile, 0755)
 
 	if runtime.GOOS == "windows" {
-		// 실행 중인 바이너리도 안전하게 교체합니다.
+		// Safely replace the running binary as well.
 		return installExecutable(srcFile, targetLinkPath)
 	}
 
-	// 기존 링크/파일 제거 후 심볼릭 링크 생성
+	// Remove the existing link/file and create a symbolic link
 	if _, err := os.Stat(targetLinkPath); err == nil {
 		os.Remove(targetLinkPath)
 	}

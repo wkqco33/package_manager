@@ -34,13 +34,13 @@ func TestGetPaths(t *testing.T) {
 		t.Fatalf("경로가 비어 있습니다: %+v", paths)
 	}
 
-	// PackageDir는 항상 ConfigDir 하위의 packages 디렉터리여야 함
+	// PackageDir must always be the packages directory under ConfigDir
 	want := filepath.Join(paths.ConfigDir, "packages")
 	if paths.PackageDir != want {
 		t.Errorf("PackageDir 기대값 %s, 실제 %s", want, paths.PackageDir)
 	}
 
-	// BinDir는 모든 플랫폼에서 .local/bin 으로 끝남
+	// BinDir ends with .local/bin on every platform
 	if !strings.HasSuffix(paths.BinDir, filepath.Join(".local", "bin")) {
 		t.Errorf("BinDir가 .local/bin으로 끝나야 하나 %s", paths.BinDir)
 	}

@@ -28,7 +28,7 @@ func defaultListDependencies() listDependencies {
 	}
 }
 
-// listCmd는 list 명령입니다.
+// listCmd is the list command.
 var listCmd = newListCommand(defaultListDependencies())
 
 var listJSON bool

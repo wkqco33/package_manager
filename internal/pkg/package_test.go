@@ -15,16 +15,19 @@ import (
 	"github.com/wkqco33/package_manager/internal/platform"
 )
 
-// setupTempHome은 모든 OS에서 ppm 표준 경로가 임시 디렉터리를 가리키도록 환경변수를 설정합니다.
-// os.UserHomeDir()는 Unix에서 HOME, Windows에서 USERPROFILE을 사용하므로 둘 다 설정합니다.
+// setupTempHome sets environment variables so ppm standard paths point at a temp
+// directory on every OS. os.UserHomeDir() uses HOME on Unix and USERPROFILE on
+// Windows, so both are set.
 //
-// Windows는 APPDATA·LOCALAPPDATA에서 설정·캐시 경로를 파생하므로 임시 홈 하위 경로로
-// 명시합니다. 이 값들을 비우면 Go 도구체인이 GOCACHE(%LocalAppData%\go-build)를 찾지
-// 못해 소스 빌드 테스트가 실패합니다.
+// Windows derives config and cache paths from APPDATA and LOCALAPPDATA, so those
+// are pointed at subpaths of the temporary home. When they are empty, the Go
+// toolchain cannot find GOCACHE (%LocalAppData%\go-build) and source build tests
+// fail.
 //
-// 또한 platform.GetPaths()는 HOME보다 PPM_CONFIG_DIR·XDG_CONFIG_HOME 같은 명시적
-// 재정의를 우선하므로 testPathEnvVars로 모두 비워야 합니다. 그렇지 않으면 CI 러너에서
-// 모든 테스트가 러너의 실제 홈·캐시 디렉터리를 공유해 실행 순서에 따라 서로 간섭합니다.
+// Also, platform.GetPaths() prefers explicit overrides such as PPM_CONFIG_DIR and
+// XDG_CONFIG_HOME over HOME, so they must all be cleared via testPathEnvVars.
+// Otherwise every test on a CI runner shares the runner's real home and cache
+// directories and they interfere with each other depending on execution order.
 func setupTempHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -38,7 +41,8 @@ func setupTempHome(t *testing.T) string {
 	return home
 }
 
-// testPathEnvVars는 platform.GetPaths()가 HOME보다 우선하는 경로 재정의 환경 변수입니다.
+// testPathEnvVars lists path override environment variables that take precedence
+// over HOME in platform.GetPaths().
 var testPathEnvVars = []string{
 	"PPM_CONFIG_DIR",
 	"PPM_INSTALL_DIR",
@@ -47,7 +51,7 @@ var testPathEnvVars = []string{
 	"XDG_CACHE_HOME",
 }
 
-// MockFetcher는 RegistryFetcher 목 구현체입니다.
+// MockFetcher is a mock implementation of RegistryFetcher.
 type MockFetcher struct {
 	pkg *Package
 	err error
@@ -67,7 +71,7 @@ func (f *MockFetcher) DownloadSource(p *Package) (io.ReadCloser, int64, error) {
 	return io.NopCloser(strings.NewReader("mock data")), int64(9), nil
 }
 
-// MockArchiver는 Archiver 목 구현체입니다.
+// MockArchiver is a mock implementation of Archiver.
 type MockArchiver struct {
 	extracted bool
 	linked    bool
@@ -84,7 +88,7 @@ func (a *MockArchiver) Link(dir, name, target string) error {
 }
 
 func TestInstall(t *testing.T) {
-	// 모든 OS에서 임시 홈을 가리키도록 설정 (packages 디렉터리가 임시 경로로 해석됨)
+	// Point every OS at a temp home (the packages directory resolves into it)
 	setupTempHome(t)
 
 	mockPkg := &Package{
@@ -136,7 +140,7 @@ func TestUninstall(t *testing.T) {
 		t.Fatalf("GetPackagesDir failed: %v", err)
 	}
 
-	// 메타데이터(BinName 포함)를 가진 설치 패키지 디렉터리 구성
+	// Set up an installed package directory with metadata (including BinName)
 	pkgDir := filepath.Join(packagesDir, "repo-v1.0.0")
 	if err := os.MkdirAll(pkgDir, 0755); err != nil {
 		t.Fatal(err)
@@ -146,7 +150,7 @@ func TestUninstall(t *testing.T) {
 		t.Fatalf("saveMetadata failed: %v", err)
 	}
 
-	// 설치된 바이너리(링크 대용) 배치
+	// Place the installed binary (stand-in for the link)
 	binDir := t.TempDir()
 	binPath := filepath.Join(binDir, platform.ExecutableName("mybin"))
 	if err := os.WriteFile(binPath, []byte("binary"), 0755); err != nil {
@@ -168,7 +172,7 @@ func TestUninstall(t *testing.T) {
 func TestUninstallMissingPackage(t *testing.T) {
 	setupTempHome(t)
 
-	// 설치된 것이 없어도 에러 없이 처리되어야 함
+	// It must succeed without error even when nothing is installed
 	binDir := t.TempDir()
 	if err := Uninstall("owner/does-not-exist", binDir); err != nil {
 		t.Errorf("미설치 패키지 제거는 에러가 없어야 합니다: %v", err)

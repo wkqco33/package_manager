@@ -76,7 +76,7 @@ func TestManifestValidate(t *testing.T) {
 func TestManifestInitAndSaveLoad(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 1. Init 기본 생성
+	// 1. Init with default creation
 	opts := manifest.InitOptions{
 		Dir:         tempDir,
 		BinName:     "custom-bin",
@@ -98,13 +98,13 @@ func TestManifestInitAndSaveLoad(t *testing.T) {
 		t.Errorf("Init() returned manifest mismatch: %+v", m)
 	}
 
-	// 2. 이미 존재하는 파일에 Force 없이 Init 시 에러
+	// 2. Init errors when the file exists and Force is false
 	_, _, err = manifest.Init(opts)
 	if err == nil {
 		t.Fatal("expected error when ppm.json already exists without Force")
 	}
 
-	// 3. Force로 덮어쓰기
+	// 3. Overwrite with Force
 	opts.Force = true
 	opts.Description = "새로운 설명"
 	m2, _, err := manifest.Init(opts)
@@ -115,7 +115,7 @@ func TestManifestInitAndSaveLoad(t *testing.T) {
 		t.Errorf("Init(Force=true) Description = %q, want '새로운 설명'", m2.Description)
 	}
 
-	// 4. Load 테스트
+	// 4. Load
 	loaded, err := manifest.Load(expectedPath)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)

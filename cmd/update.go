@@ -36,7 +36,7 @@ func defaultUpdateDependencies() updateDependencies {
 	}
 }
 
-// updateCmd는 update 명령입니다.
+// updateCmd is the update command.
 var updateCmd = newUpdateCommand(defaultUpdateDependencies())
 
 var updateCheck bool

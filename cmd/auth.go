@@ -13,10 +13,10 @@ import (
 	"github.com/wkqco33/package_manager/internal/config"
 )
 
-// authDependencies는 auth 커맨드가 사용하는 의존성입니다. 테스트에서
-// 인증 소스와 출력 대상을 주입할 수 있도록 분리했습니다.
+// authDependencies holds the dependencies used by the auth command. They are split out
+// so tests can inject the auth sources and output destination.
 type authDependencies struct {
-	// ConfigToken은 config.yaml에 명시된 원시 auth_token을 반환합니다.
+	// ConfigToken returns the raw auth_token set in config.yaml.
 	ConfigToken func() string
 	Login       func(context.Context, io.Writer) error
 	Logout      func() error
@@ -86,8 +86,8 @@ func newAuthCommand(deps authDependencies) *wcli.Command {
 			}
 			fmt.Fprintln(out, "ppm에 저장된 GitHub 인증 정보가 삭제되었습니다.")
 
-			// logout은 ppm이 저장한 토큰만 삭제합니다. gh CLI와 환경 변수 토큰은
-			// 그대로 남아 계속 사용되므로 남은 소스와 해제 방법을 안내합니다.
+			// logout deletes only the token stored by ppm. gh CLI and env var tokens
+			// remain usable, so we report the remaining sources and how to remove them.
 			remaining := detectedSources(deps.Sources(deps.ConfigToken()))
 			if len(remaining) == 0 {
 				fmt.Fprintln(out, "사용 가능한 다른 인증 소스가 없어 GitHub 인증이 완전히 해제되었습니다.")

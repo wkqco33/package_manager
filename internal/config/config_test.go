@@ -10,15 +10,15 @@ import (
 	"github.com/wkqco33/package_manager/internal/platform"
 )
 
-// setupTempHome은 모든 OS에서 ppm 표준 경로가 임시 디렉터리를 가리키도록 환경변수를 설정합니다.
-// os.UserHomeDir()는 Unix에서 HOME, Windows에서 USERPROFILE을 사용하므로 둘 다 설정하고,
-// APPDATA는 비워서 platform.GetPaths()가 home/AppData/Roaming 으로 파생되게 합니다.
+// setupTempHome sets environment variables so ppm standard paths point to a temp dir on every OS.
+// os.UserHomeDir() uses HOME on Unix and USERPROFILE on Windows, so both are set,
+// and APPDATA stays empty so platform.GetPaths() derives home/AppData/Roaming.
 func setupTempHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)        // Unix
 	t.Setenv("USERPROFILE", home) // Windows (os.UserHomeDir)
-	t.Setenv("APPDATA", "")       // GetPaths가 home/AppData/Roaming 으로 파생
+	t.Setenv("APPDATA", "")       // GetPaths derives home/AppData/Roaming
 	for _, name := range []string{
 		"PPM_CONFIG_DIR",
 		"PPM_INSTALL_DIR",
@@ -92,10 +92,10 @@ func TestSaveConfigUsesSecurePermissions(t *testing.T) {
 }
 
 func TestGenerateAndLoadConfig(t *testing.T) {
-	// 임시 HOME 디렉토리 설정 (모든 OS 독립적)
+	// Set up a temporary HOME directory (OS-independent)
 	tmpHome := setupTempHome(t)
 
-	// 1. 설정 파일 생성 테스트
+	// 1. Test config file creation
 	err := GenerateDefaultConfig()
 	if err != nil {
 		t.Fatalf("Expected nil err, got %v", err)
@@ -111,7 +111,7 @@ func TestGenerateAndLoadConfig(t *testing.T) {
 		t.Fatalf("Config file was not created at %s", configPath)
 	}
 
-	// 2. 설정 파일 파싱 테스트
+	// 2. Test config file parsing
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatalf("Failed to load config: %v", err)
@@ -127,9 +127,9 @@ func TestGenerateAndLoadConfig(t *testing.T) {
 	}
 }
 
-// ReadConfigToken은 config.yaml의 원시 auth_token만 반환해야 합니다.
-// LoadConfig는 환경 변수와 credential store·gh CLI까지 반영하므로,
-// ppm auth status가 소스별 감지 여부를 구분할 수 없습니다.
+// ReadConfigToken must return only the raw auth_token from config.yaml.
+// LoadConfig also applies environment variables, the credential store, and the gh CLI,
+// so ppm auth status could not tell which source detected a token.
 func TestReadConfigTokenIgnoresResolvedSources(t *testing.T) {
 	setupTempHome(t)
 
@@ -154,7 +154,7 @@ func TestReadConfigTokenIgnoresResolvedSources(t *testing.T) {
 		t.Errorf("ReadConfigToken() = %q, want config-token", token)
 	}
 
-	// LoadConfig는 환경 변수를 우선하므로 해석된 값이 달라집니다.
+	// LoadConfig prefers environment variables, so the resolved value differs.
 	loaded, err := LoadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)

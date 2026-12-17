@@ -1,18 +1,18 @@
-// Package apps는 ppm이 기본으로 소개하는 공개 앱 패키지 목록을 정의합니다.
+// Package apps defines the public app package list that ppm recommends by default.
 package apps
 
 import "fmt"
 
-// DefaultApp은 ppm이 소개하는 기본 앱 패키지입니다.
+// DefaultApp is a default app package recommended by ppm.
 type DefaultApp struct {
-	Name        string // owner/repo 형식의 패키지 이름
-	BinName     string // 설치 후 생성되는 실행 파일명
-	Description string // 한 줄 요약 설명
-	Homepage    string // 프로젝트 홈페이지
+	Name        string // Package name in owner/repo format
+	BinName     string // Executable name created after installation
+	Description string // One-line summary description
+	Homepage    string // Project homepage
 }
 
-// DefaultApps는 ppm이 기본으로 소개하는 앱 패키지 목록입니다.
-// 현재 PC에 실제 설치되어 ppm으로 설치 가능함이 확인된 앱들로 구성됩니다.
+// DefaultApps is the app package list that ppm recommends by default.
+// It contains apps verified as installed on this PC and installable via ppm.
 var DefaultApps = []DefaultApp{
 	{Name: "wkqco33/ai-monitoring", BinName: "pcam", Description: "AI를 이용해 시스템 상태 이상을 감지하고 분석하는 PC 모니터링 도구", Homepage: "https://github.com/wkqco33/ai-monitoring"},
 	{Name: "wkqco33/go-updater", BinName: "gu", Description: "Go 언어 버전 관리 및 업데이트 도구", Homepage: "https://github.com/wkqco33/go-updater"},
@@ -28,8 +28,8 @@ var DefaultApps = []DefaultApp{
 	{Name: "wkqco33/wgen", BinName: "wgen", Description: "Go·Python·C++·Rust 프로젝트 템플릿 생성기", Homepage: "https://github.com/wkqco33/wgen"},
 }
 
-// FilterUninstalled는 설치된 패키지 목록과 대조하여 미설치된 기본 앱 목록을 반환합니다.
-// installedNames에는 owner/repo 전체 이름 또는 repo/바이너리 이름이 포함될 수 있습니다.
+// FilterUninstalled returns default apps not installed by comparing installed package names.
+// installedNames may contain full owner/repo names or repo/binary names.
 func FilterUninstalled(all []DefaultApp, installedNames []string) []DefaultApp {
 	installedSet := make(map[string]bool, len(installedNames)*2)
 	for _, name := range installedNames {
@@ -62,8 +62,8 @@ func splitOwnerRepo(name string) []string {
 	return nil
 }
 
-// FilterByName은 지정된 패키지 이름 또는 바이너리 이름에 매칭되는 기본 앱 목록을 반환합니다.
-// 매칭되지 않는 이름이 있다면 에러를 반환합니다.
+// FilterByName returns default apps matching the given package or binary names.
+// It returns an error if any name does not match.
 func FilterByName(all []DefaultApp, names []string) ([]DefaultApp, error) {
 	if len(names) == 0 {
 		return append([]DefaultApp(nil), all...), nil

@@ -41,7 +41,7 @@ func defaultAppsDependencies() appsDependencies {
 	}
 }
 
-// appsCmd는 기본 앱 패키지 소개 및 자동 설치 명령입니다.
+// appsCmd is the command to list default app packages and install them.
 var appsCmd = newAppsCommand(defaultAppsDependencies())
 
 var appsJSON bool
@@ -90,7 +90,7 @@ func newAppsCommand(deps appsDependencies) *wcli.Command {
 			defaultApps := deps.DefaultApps()
 			isJSON := appsJSON || jsonFlag
 
-			// 1. --install (-i) 플래그가 지정된 경우 자동 설치 진행
+			// 1. Run automatic installation when the --install (-i) flag is set
 			if installFlag {
 				var targets []apps.DefaultApp
 				if len(ctx.Args) > 0 {
@@ -182,7 +182,7 @@ func newAppsCommand(deps appsDependencies) *wcli.Command {
 				return installErr
 			}
 
-			// 2. 일반 조회 모드
+			// 2. Normal listing mode
 			if isJSON {
 				result := make([]defaultAppJSON, 0, len(defaultApps))
 				for _, a := range defaultApps {

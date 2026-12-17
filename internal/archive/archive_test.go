@@ -10,7 +10,7 @@ import (
 )
 
 func TestTarArchiver_Extract(t *testing.T) {
-	// 메모리 내 mock tar.gz 생성
+	// Build an in-memory mock tar.gz
 	var buf bytes.Buffer
 	gzw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gzw)
@@ -39,7 +39,7 @@ func TestTarArchiver_Extract(t *testing.T) {
 	tw.Close()
 	gzw.Close()
 
-	// 압축 해제용 임시 디렉터리
+	// Temporary directory for extraction
 	tmpDir, err := os.MkdirTemp("", "ppm-test-*")
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestTarArchiver_Extract(t *testing.T) {
 		t.Fatalf("Extract failed: %v", err)
 	}
 
-	// 파일 검증
+	// Verify files
 	for _, file := range files {
 		path := filepath.Join(tmpDir, file.Name)
 		content, err := os.ReadFile(path)

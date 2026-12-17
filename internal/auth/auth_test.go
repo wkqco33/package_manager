@@ -61,9 +61,9 @@ func TestResolveTokenFallsBackToGitHubCLI(t *testing.T) {
 	}
 }
 
-// 인증 소스 조회는 ResolveToken과 동일한 우선순위를 그대로 노출해야 합니다.
-// 그래야 auth logout 후에도 GitHub CLI 토큰이 계속 사용되는 이유를
-// 사용자가 확인할 수 있습니다.
+// Source listing must expose the same precedence as ResolveToken.
+// That way the user can see why a GitHub CLI token is still used
+// even after auth logout.
 func TestSourcesReportsCandidatesInResolutionOrder(t *testing.T) {
 	oldStore, oldCommand := store, commandOutput
 	store = &memoryStore{}
@@ -94,7 +94,7 @@ func TestSourcesReportsCandidatesInResolutionOrder(t *testing.T) {
 		}
 	}
 
-	// 소스가 하나도 감지되지 않으면 인증되지 않은 상태입니다.
+	// When no source is detected, the client is unauthenticated.
 	if _, err := Status(""); !errors.Is(err, ErrNotAuthenticated) {
 		t.Fatalf("Status() error = %v, want ErrNotAuthenticated", err)
 	}
@@ -127,7 +127,7 @@ func TestSourcesDetectsEnvironmentConfigAndGitHubCLI(t *testing.T) {
 		t.Errorf("Sources() must not detect an empty credential store: %+v", got)
 	}
 
-	// 실제로 사용되는 소스는 우선순위가 가장 높은 GITHUB_TOKEN 입니다.
+	// The source actually used is GITHUB_TOKEN, which has the highest precedence.
 	if token := ResolveToken("config-token"); token != "env-token" {
 		t.Fatalf("ResolveToken() = %q, want env-token", token)
 	}

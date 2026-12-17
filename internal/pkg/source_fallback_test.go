@@ -13,8 +13,8 @@ import (
 	"github.com/wkqco33/package_manager/internal/config"
 )
 
-// 소스 tarball 폴백이 거부될 때 사용자가 인증 문제와 혼동하지 않도록
-// 감지된 플랫폼과 사용 가능한 에셋 목록을 함께 보여주어야 합니다.
+// When the source tarball fallback is rejected, the message must show the detected
+// platform and available asset list so users do not mistake it for an auth error.
 func TestInstallWithPackageOptionsRejectsSourceFallbackWithPlatformDiagnostics(t *testing.T) {
 	setupTempHome(t)
 
@@ -50,8 +50,8 @@ func TestInstallWithPackageOptionsRejectsSourceFallbackWithPlatformDiagnostics(t
 	}
 }
 
-// 진단 정보가 없는 경우(예: ppm.lock 기반 설치)에도 실패 사유와 해결 방법은
-// 그대로 안내되어야 합니다.
+// Even without diagnostics (for example a ppm.lock based install), the failure
+// reason and remediation must still be reported.
 func TestInstallWithPackageOptionsRejectsSourceFallbackWithoutDiagnostics(t *testing.T) {
 	setupTempHome(t)
 
@@ -110,7 +110,7 @@ func TestSourceFallbackMessageWithoutInstallableAssets(t *testing.T) {
 	}
 }
 
-// 릴리스 에셋 선택 진단은 ppm-meta.json과 ppm.lock에 저장되지 않아야 합니다.
+// Release asset selection diagnostics must not be stored in ppm-meta.json or ppm.lock.
 func TestAssetDiagnosticsAreNotSerialized(t *testing.T) {
 	p := &Package{
 		Name:             "owner/tool",
@@ -135,7 +135,7 @@ func TestAssetDiagnosticsAreNotSerialized(t *testing.T) {
 	}
 }
 
-// 진단 정보가 있더라도 옵션으로 소스 빌드를 허용하면 설치는 계속 진행됩니다.
+// Even with diagnostics present, installation continues when the option allows source builds.
 func TestInstallWithPackageOptionsAllowsSourceFallbackWhenEnabled(t *testing.T) {
 	setupTempHome(t)
 
@@ -156,9 +156,9 @@ func TestInstallWithPackageOptionsAllowsSourceFallbackWhenEnabled(t *testing.T) 
 	}
 }
 
-// setupTempHome은 실제 사용자 홈이 아니라 테스트별 임시 홈을 사용해야 합니다.
-// XDG_CONFIG_HOME/PPM_CONFIG_DIR이 설정된 CI 러너에서 이 격리가 깨지면 모든
-// 테스트가 러너의 실제 패키지 디렉터리를 공유해 순서에 따라 실패합니다.
+// setupTempHome must use a per-test temporary home instead of the real user home.
+// If that isolation breaks on a CI runner with XDG_CONFIG_HOME/PPM_CONFIG_DIR set,
+// every test shares the runner's real packages directory and fails by execution order.
 func TestSetupTempHomeIsolatesPackageDirectory(t *testing.T) {
 	home := setupTempHome(t)
 

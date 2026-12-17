@@ -13,11 +13,11 @@ import (
 )
 
 func TestGitHubRegistry_GetMetadata(t *testing.T) {
-	// 모의 서버
+	// Mock server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/owner/repo/releases/latest" {
 			w.Header().Set("Content-Type", "application/json")
-			// 현재 실행 환경에 맞는 에셋 이름을 동적으로 생성
+			// Dynamically build an asset name matching the current runtime environment
 			assetName := fmt.Sprintf("ppm-v1.2.3-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 			fmt.Fprintf(w, `{
 				"tag_name": "v1.2.3",
@@ -220,7 +220,7 @@ func containsAll(s string, parts ...string) bool {
 }
 
 func TestGitHubRegistry_DownloadSource(t *testing.T) {
-	// 모의 서버
+	// Mock server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "mock content")
 	}))
@@ -251,7 +251,7 @@ func TestGitHubRegistry_DownloadSourcePrefersBrowserDownloadURL(t *testing.T) {
 		if r.URL.Path != "/releases/download/v1.0.0/tool-linux-amd64" {
 			t.Fatalf("Unexpected path: %s", r.URL.Path)
 		}
-		// 공개 에셋 URL은 토큰 없이도 실제 바이너리 바이트를 반환해야 합니다.
+		// A public asset URL must return actual binary bytes even without a token.
 		w.Header().Set("Content-Type", "application/octet-stream")
 		fmt.Fprint(w, "ELF binary content")
 	}))
@@ -310,15 +310,15 @@ func TestGitHubRegistry_DownloadSourceUsesResolvedRegistryURL(t *testing.T) {
 	}
 }
 
-// TestGitHubRegistry_GetMetadataRetriesWithoutTokenOnAuthRejection는 잘못되거나
-// 만료된 토큰이 설정되어 있어도 public 저장소는 토큰 없이 재시도하여 다운로드할 수
-// 있음을 검증합니다.
+// TestGitHubRegistry_GetMetadataRetriesWithoutTokenOnAuthRejection verifies that
+// public repositories can still be downloaded by retrying without a token when an
+// invalid or expired token is configured.
 func TestGitHubRegistry_GetMetadataRetriesWithoutTokenOnAuthRejection(t *testing.T) {
 	var authedRequests, anonymousRequests int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
 			authedRequests++
-			// 잘못된 토큰이면 GitHub처럼 401을 반환합니다.
+			// Return 401 like GitHub does for an invalid token.
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -363,7 +363,7 @@ func TestGitHubRegistry_GetMetadataFallsBackToPublicReleasePageOnRateLimit(t *te
 		case "/owner/repo/releases/latest":
 			http.Redirect(w, r, "/owner/repo/releases/tag/v2.1.0", http.StatusFound)
 		case "/owner/repo/releases/tag/v2.1.0":
-			// 최신 releases 페이지처럼 본문에는 에셋 링크가 없습니다.
+			// Like the latest releases page, the body contains no asset links.
 			w.Header().Set("Content-Type", "text/html")
 			fmt.Fprint(w, `<div data-testid="release-body">release</div>`)
 		case "/owner/repo/releases/expanded_assets/v2.1.0":
@@ -393,14 +393,14 @@ func TestGitHubRegistry_GetMetadataFallsBackToPublicReleasePageOnRateLimit(t *te
 	}
 }
 
-// TestGitHubRegistry_GetMetadataKeepsAuthFailureForPrivateRepo는 private 저장소가
-// 토큰 없이도 여전히 실패하여 인증 오류가 보존됨을 검증합니다.
+// TestGitHubRegistry_GetMetadataKeepsAuthFailureForPrivateRepo verifies that a private
+// repository still fails without a token, preserving the auth failure.
 func TestGitHubRegistry_GetMetadataKeepsAuthFailureForPrivateRepo(t *testing.T) {
 	originalPublicURL := publicGitHubAPIURL
 	defer func() { publicGitHubAPIURL = originalPublicURL }()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 토큰 유무와 관계없이 private 저장소는 항상 404를 반환합니다.
+		// A private repository always returns 404 regardless of the token.
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
@@ -414,9 +414,9 @@ func TestGitHubRegistry_GetMetadataKeepsAuthFailureForPrivateRepo(t *testing.T) 
 	}
 }
 
-// TestGitHubRegistry_GetMetadataRecordsAssetDiagnostics는 현재 플랫폼에 맞는
-// 에셋이 없어 소스 tarball로 폴백할 때, 감지된 플랫폼과 릴리스에 존재하는
-// 설치 가능한 에셋 목록을 함께 기록하는지 검증합니다.
+// TestGitHubRegistry_GetMetadataRecordsAssetDiagnostics verifies that when no asset
+// matches the current platform and it falls back to the source tarball, the detected
+// platform and the list of installable release assets are recorded together.
 func TestGitHubRegistry_GetMetadataRecordsAssetDiagnostics(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -465,7 +465,7 @@ func TestGitHubRegistry_GetMetadataRecordsAssetDiagnostics(t *testing.T) {
 	}
 }
 
-// 플랫폼 에셋을 찾은 정상 설치 경로에서는 진단 정보를 남기지 않아야 합니다.
+// The normal install path that finds a platform asset must not record diagnostics.
 func TestGitHubRegistry_GetMetadataOmitsAssetDiagnosticsOnSuccess(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

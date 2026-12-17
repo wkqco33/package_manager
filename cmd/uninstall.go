@@ -25,7 +25,7 @@ func defaultUninstallDependencies() uninstallDependencies {
 	}
 }
 
-// uninstallCmd는 uninstall 명령입니다.
+// uninstallCmd is the uninstall command.
 var uninstallCmd = newUninstallCommand(defaultUninstallDependencies())
 
 func newUninstallCommand(deps uninstallDependencies) *wcli.Command {

@@ -6,7 +6,7 @@ import (
 	"runtime"
 )
 
-// Paths는 ppm 표준 디렉터리 경로를 정의합니다.
+// Paths defines the standard ppm directory paths.
 type Paths struct {
 	ConfigDir  string
 	BinDir     string
@@ -14,7 +14,7 @@ type Paths struct {
 	CacheDir   string
 }
 
-// GetPaths는 현재 운영체제 기준 표준 경로를 반환합니다.
+// GetPaths returns the standard paths for the current operating system.
 func GetPaths() (*Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -33,7 +33,7 @@ func GetPaths() (*Paths, error) {
 			appData = filepath.Join(home, "AppData", "Roaming")
 		}
 		configDir = filepath.Join(appData, "ppm")
-		binDir = filepath.Join(home, ".local", "bin") // Windows는 표준 사용자 bin이 없어 .local/bin을 사용
+		binDir = filepath.Join(home, ".local", "bin") // No standard user bin dir on Windows; use .local/bin
 
 		localAppData := os.Getenv("LOCALAPPDATA")
 		if localAppData == "" {
@@ -52,7 +52,7 @@ func GetPaths() (*Paths, error) {
 		cacheDir = filepath.Join(home, ".cache", "ppm")
 	}
 
-	// 명시적 PPM 경로 재정의가 항상 OS 기본값보다 우선합니다.
+	// Explicit PPM path overrides always take precedence over OS defaults.
 	if value := os.Getenv("PPM_CONFIG_DIR"); value != "" {
 		configDir = value
 	} else if value := os.Getenv("XDG_CONFIG_HOME"); value != "" && runtime.GOOS != "windows" {
@@ -75,7 +75,7 @@ func GetPaths() (*Paths, error) {
 	}, nil
 }
 
-// ExecutableName은 플랫폼별 실행 파일명을 반환합니다.
+// ExecutableName returns the platform-specific executable name.
 func ExecutableName(base string) string {
 	if runtime.GOOS == "windows" {
 		return base + ".exe"

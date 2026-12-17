@@ -15,6 +15,12 @@ registry_url: https://api.github.com
 # true이면 release에 .sha256 또는 .sha256sum asset이 없을 때 설치를 거부
 # require_checksum: true
 
+# true이면 release에 .sig 또는 .asc asset이 없을 때 설치를 거부
+# require_signature: true
+
+# 서명 검증에 사용할 Ed25519 공개키 (base64)
+# signature_public_key: "base64-encoded-ed25519-public-key"
+
 # 프라이빗 레포지토리 접근을 위한 인증 토큰 (필수)
 auth_token: "your_personal_access_token_here"
 

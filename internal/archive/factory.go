@@ -6,7 +6,7 @@ import (
 	"github.com/wkqco33/package_manager/internal/pkg"
 )
 
-// NewArchiver는 소스 파일명에 맞는 아카이버를 반환합니다.
+// NewArchiver returns the archiver matching the source filename.
 func NewArchiver(filename, binName string) pkg.Archiver {
 	lowerName := strings.ToLower(filename)
 	if strings.HasSuffix(lowerName, ".zip") {
@@ -16,6 +16,6 @@ func NewArchiver(filename, binName string) pkg.Archiver {
 		return &TarArchiver{}
 	}
 
-	// 압축 형식이 아닌 경우 단일 바이너리로 간주
+	// Treat anything that is not an archive format as a single binary
 	return &BinaryArchiver{BinName: binName}
 }

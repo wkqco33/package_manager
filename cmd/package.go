@@ -10,7 +10,7 @@ import (
 	"github.com/wkqco33/package_manager/internal/manifest"
 )
 
-// PackageGuide는 PACKAGE_GUIDE.md의 내용을 담는 변수입니다 (main에서 주입 가능).
+// PackageGuide holds the contents of PACKAGE_GUIDE.md (injectable from main).
 var PackageGuide string
 
 var packageCmd = newPackageCommand()

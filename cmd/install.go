@@ -32,7 +32,7 @@ func defaultInstallDependencies() installDependencies {
 	}
 }
 
-// installCmd는 install 명령입니다.
+// installCmd is the install command.
 var installCmd = newInstallCommand(defaultInstallDependencies())
 
 func newInstallCommand(deps installDependencies) *wcli.Command {

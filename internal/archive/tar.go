@@ -15,13 +15,13 @@ import (
 	"github.com/wkqco33/package_manager/internal/pkg"
 )
 
-// TarArchiver는 .tar.gz용 pkg.Archiver 구현체입니다.
+// TarArchiver implements pkg.Archiver for .tar.gz archives.
 type TarArchiver struct{}
 
-// TarArchiver가 pkg.Archiver를 구현하는지 확인
+// Verify that TarArchiver implements pkg.Archiver
 var _ pkg.Archiver = (*TarArchiver)(nil)
 
-// Extract는 리더의 .tar.gz 아카이브를 destDir로 풉니다.
+// Extract unpacks the .tar.gz archive from r into destDir.
 func (a *TarArchiver) Extract(r io.Reader, destDir string) error {
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create dest directory")
@@ -66,7 +66,7 @@ func (a *TarArchiver) Extract(r io.Reader, destDir string) error {
 			if err := ensureNoSymlinkPath(destDir, target); err != nil {
 				return apperr.Wrap(apperr.CodeArchive, err, "unsafe archive file %q", header.Name)
 			}
-			// 상위 디렉터리 보장
+			// Ensure the parent directory exists
 			parent := filepath.Dir(target)
 			if !dirsCreated[parent] {
 				if err := os.MkdirAll(parent, 0755); err != nil {
@@ -75,7 +75,7 @@ func (a *TarArchiver) Extract(r io.Reader, destDir string) error {
 				dirsCreated[parent] = true
 			}
 
-			// tar 헤더의 모드값 사용
+			// Use the mode value from the tar header
 			outFile, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.FileMode(header.Mode))
 			if err != nil {
 				return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create file")
@@ -97,8 +97,8 @@ func (a *TarArchiver) Extract(r io.Reader, destDir string) error {
 			}
 			outFile.Close()
 		case tar.TypeSymlink:
-			// 링크를 만들 수 없는 Windows에서도 먼저 검증하여 위험한 아카이브를
-			// 조용히 허용하지 않습니다.
+			// Validate first even on Windows, where links cannot be created, so that dangerous
+			// archives are not silently accepted.
 			if err := ensureNoSymlinkPath(destDir, target); err != nil {
 				return apperr.Wrap(apperr.CodeArchive, err, "unsafe archive symlink %q", header.Name)
 			}
@@ -179,7 +179,7 @@ func ensureNoSymlinkPath(root, target string) error {
 	return nil
 }
 
-// Link는 심볼릭 링크를 만들거나 바이너리를 복사합니다.
+// Link creates a symbolic link or copies the binary.
 func (a *TarArchiver) Link(extractedDir, binName, targetLinkPath string) error {
 	return findAndLinkExecutable(extractedDir, binName, targetLinkPath)
 }

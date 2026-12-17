@@ -20,7 +20,7 @@ func defaultInitDependencies() initDependencies {
 	}
 }
 
-// initCmd는 init 명령입니다.
+// initCmd is the init command.
 var initCmd = newInitCommand(defaultInitDependencies())
 
 func newInitCommand(deps initDependencies) *wcli.Command {

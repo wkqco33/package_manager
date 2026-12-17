@@ -22,7 +22,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected lockfile: %+v", got)
 	}
 
-	// 기존 파일을 덮어쓰는 업데이트 경로도 모든 OS에서 동작해야 합니다.
+	// The update path that overwrites an existing file must work on every OS.
 	updated := []*pkg.Package{{Name: "owner/new-tool", Version: "v2.0.0", Source: "https://example.test/new-tool"}}
 	if err := Save(path, updated); err != nil {
 		t.Fatal(err)

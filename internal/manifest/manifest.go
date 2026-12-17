@@ -9,7 +9,7 @@ import (
 	"github.com/wkqco33/package_manager/internal/apperr"
 )
 
-// Manifest는 패키지 ppm.json 파일의 데이터 스키마입니다.
+// Manifest is the data schema for a package ppm.json file.
 type Manifest struct {
 	Description  string            `json:"description"`
 	Author       string            `json:"author"`
@@ -18,7 +18,7 @@ type Manifest struct {
 	Dependencies map[string]string `json:"dependencies"`
 }
 
-// InitOptions는 매니페스트 초기화 옵션입니다.
+// InitOptions holds the manifest initialization options.
 type InitOptions struct {
 	Dir         string
 	BinName     string
@@ -28,7 +28,7 @@ type InitOptions struct {
 	Force       bool
 }
 
-// Validate는 매니페스트 데이터의 유효성을 검증합니다.
+// Validate checks that the manifest data is valid.
 func (m *Manifest) Validate() error {
 	if strings.TrimSpace(m.BinName) == "" {
 		return apperr.New(apperr.CodeInvalidInput, "bin_name은 필수입니다")
@@ -44,7 +44,7 @@ func (m *Manifest) Validate() error {
 	return nil
 }
 
-// Load는 주어진 경로의 ppm.json 파일을 읽고 파싱합니다.
+// Load reads and parses the ppm.json file at the given path.
 func Load(path string) (*Manifest, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -57,7 +57,7 @@ func Load(path string) (*Manifest, error) {
 	return &m, nil
 }
 
-// Save는 주어진 경로에 ppm.json 파일을 저장합니다.
+// Save writes the ppm.json file to the given path.
 func (m *Manifest) Save(path string) error {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -70,7 +70,7 @@ func (m *Manifest) Save(path string) error {
 	return nil
 }
 
-// Init은 지정된 디렉토리에 ppm.json 매니페스트를 생성합니다.
+// Init creates a ppm.json manifest in the specified directory.
 func Init(opts InitOptions) (*Manifest, string, error) {
 	targetDir := opts.Dir
 	if strings.TrimSpace(targetDir) == "" {

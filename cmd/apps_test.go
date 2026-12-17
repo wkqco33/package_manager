@@ -13,12 +13,12 @@ import (
 	"github.com/wkqco33/package_manager/internal/pkg"
 )
 
-// isolateTestHome은 테스트별 임시 홈을 사용하도록 모든 경로 환경 변수를 격리합니다.
-// platform.GetPaths()는 HOME보다 APPDATA·LOCALAPPDATA·PPM_CONFIG_DIR·XDG_CONFIG_HOME
-// 같은 명시적 경로를 우선하므로, APPDATA·LOCALAPPDATA는 임시 홈 하위 경로로 명시하고
-// 나머지는 비웁니다. 그렇지 않으면 해당 변수가 설정된 CI 러너에서 모든 테스트가 실제
-// 홈·캐시 디렉터리를 공유해 실행 순서에 따라 서로 간섭합니다.
-// (LOCALAPPDATA를 비우면 Go 도구체인이 GOCACHE를 찾지 못하므로 비우지 않습니다.)
+// isolateTestHome isolates all path env vars so each test uses its own temp home.
+// platform.GetPaths() prefers explicit paths such as APPDATA, LOCALAPPDATA,
+// PPM_CONFIG_DIR, and XDG_CONFIG_HOME over HOME, so APPDATA and LOCALAPPDATA are
+// pointed under the temp home and the rest are cleared. Otherwise, on CI runners with
+// those vars set, all tests share the real home and cache dirs and interfere by order.
+// (LOCALAPPDATA is not cleared because the Go toolchain would then fail to find GOCACHE.)
 func isolateTestHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -120,7 +120,7 @@ func TestAppsCommandInstallFlag_FiltersAndInstallsUninstalledApps(t *testing.T) 
 		t.Fatalf("command error = %v", err)
 	}
 
-	// cli/cli는 이미 설치되어 있으므로 jqlang/jq만 설치되어야 함
+	// cli/cli is already installed, so only jqlang/jq should be installed
 	if len(installedTargets) != 1 || installedTargets[0] != "jq" {
 		t.Fatalf("expected installed targets [jq], got %v", installedTargets)
 	}
@@ -157,7 +157,7 @@ func TestAppsCommandInstallAllFlag(t *testing.T) {
 		t.Fatalf("command error = %v", err)
 	}
 
-	// --all 이므로 둘 다 설치되어야 함
+	// --all is set, so both should be installed
 	if len(installedTargets) != 2 {
 		t.Fatalf("expected 2 installed targets, got %d (%v)", len(installedTargets), installedTargets)
 	}
@@ -190,7 +190,7 @@ func TestAppsCommandInstallSpecificApps(t *testing.T) {
 		},
 	})
 
-	// 인자로 jq만 전달
+	// Pass only jq as the argument
 	if err := command.Execute([]string{"--install", "jq"}); err != nil {
 		t.Fatalf("command error = %v", err)
 	}

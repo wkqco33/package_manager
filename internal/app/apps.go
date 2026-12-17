@@ -11,7 +11,7 @@ import (
 
 const defaultAppsConcurrency = 4
 
-// AppsInstaller는 기본 추천 앱 패키지들의 동시 설치를 조율하는 서비스입니다.
+// AppsInstaller coordinates concurrent installation of the default recommended app packages.
 type AppsInstaller struct {
 	Fetcher          pkg.RegistryFetcher
 	InstallPath      string
@@ -21,7 +21,7 @@ type AppsInstaller struct {
 	Offline          bool
 }
 
-// AppsInstallResult는 기본 앱 설치 작업의 결과를 나타냅니다.
+// AppsInstallResult represents the result of installing the default apps.
 type AppsInstallResult struct {
 	Installed []*pkg.Package
 	Failed    map[string]error
@@ -34,7 +34,7 @@ type metadataTaskResult struct {
 	err   error
 }
 
-// InstallApps는 전달된 기본 앱 목록을 Bounded Concurrency 고루틴으로 설치합니다.
+// InstallApps installs the given default apps using goroutines with bounded concurrency.
 func (s AppsInstaller) InstallApps(targets []apps.DefaultApp, dryRun bool) (*AppsInstallResult, error) {
 	if s.Fetcher == nil {
 		return nil, errors.New("apps installer requires a fetcher")
@@ -55,7 +55,7 @@ func (s AppsInstaller) InstallApps(targets []apps.DefaultApp, dryRun bool) (*App
 		concurrency = defaultAppsConcurrency
 	}
 
-	// 1단계: Bounded Concurrency 기반 메타데이터 병렬 조회
+	// Step 1: Fetch metadata in parallel with bounded concurrency
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
 	metaResults := make([]metadataTaskResult, len(targets))
@@ -77,7 +77,7 @@ func (s AppsInstaller) InstallApps(targets []apps.DefaultApp, dryRun bool) (*App
 				metaResults[idx] = metadataTaskResult{index: idx, app: t, err: fmt.Errorf("%s: metadata is nil", t.Name)}
 				return
 			}
-			// 사전에 정의된 BinName을 메타데이터에 반영
+			// Apply the predefined BinName to the metadata
 			if t.BinName != "" {
 				p.BinName = t.BinName
 			}
@@ -108,8 +108,8 @@ func (s AppsInstaller) InstallApps(targets []apps.DefaultApp, dryRun bool) (*App
 		return result, nil
 	}
 
-	// 2단계: 패키지 설치 수행
-	// 개별 패키지별로 설치하여 일부 패키지가 실패해도 나머지 패키지는 설치되도록 보장
+	// Step 2: Install packages
+	// Install each package individually so a failure in one still installs the rest
 	installer := PackageInstaller{
 		Fetcher:          s.Fetcher,
 		InstallPath:      s.InstallPath,

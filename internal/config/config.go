@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config는 애플리케이션 설정입니다.
+// Config holds the application settings.
 type Config struct {
 	RegistryURL        string   `yaml:"registry_url"`
 	Registries         []string `yaml:"registries,omitempty"`
@@ -25,7 +25,7 @@ type Config struct {
 
 var ErrConfigNotFound = apperr.New(apperr.CodeConfig, "configuration file not found")
 
-// DefaultConfig는 플랫폼 기본 경로를 사용하는 기본 설정을 반환합니다.
+// DefaultConfig returns default settings using platform default paths.
 func DefaultConfig() (*Config, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {
@@ -37,7 +37,7 @@ func DefaultConfig() (*Config, error) {
 	}, nil
 }
 
-// SaveConfig는 설정 디렉터리를 만들고 config.yaml을 안전한 권한으로 저장합니다.
+// SaveConfig creates the config directory and saves config.yaml with secure permissions.
 func SaveConfig(cfg *Config) error {
 	if cfg == nil {
 		return apperr.New(apperr.CodeConfig, "configuration must not be nil")
@@ -61,7 +61,7 @@ func SaveConfig(cfg *Config) error {
 	return nil
 }
 
-// SetValue는 설정 키 하나의 값을 변경합니다.
+// SetValue updates the value of a single config key.
 func SetValue(cfg *Config, key, value string) error {
 	if cfg == nil {
 		return apperr.New(apperr.CodeConfig, "configuration must not be nil")
@@ -79,9 +79,9 @@ func SetValue(cfg *Config, key, value string) error {
 	return nil
 }
 
-// ReadConfigToken은 config.yaml에 명시된 auth_token 원시 값을 반환합니다.
-// LoadConfig와 달리 환경 변수·credential store·gh CLI로 토큰을 해석하지
-// 않으므로, ppm auth status처럼 소스별 감지 여부를 확인할 때 사용합니다.
+// ReadConfigToken returns the raw auth_token value set in config.yaml.
+// Unlike LoadConfig, it does not resolve tokens via environment variables,
+// the credential store, or the gh CLI, so ppm auth status can check each source.
 func ReadConfigToken() (string, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {
@@ -94,7 +94,7 @@ func ReadConfigToken() (string, error) {
 	return cfg.AuthToken, nil
 }
 
-// readRawConfig는 config.yaml만 읽고 환경 변수나 인증 소스를 반영하지 않습니다.
+// readRawConfig reads only config.yaml and ignores environment variables and auth sources.
 func readRawConfig(paths *platform.Paths) (*Config, error) {
 	configPath := filepath.Join(paths.ConfigDir, "config.yaml")
 	data, err := os.ReadFile(configPath)
@@ -112,7 +112,7 @@ func readRawConfig(paths *platform.Paths) (*Config, error) {
 	return &cfg, nil
 }
 
-// LoadConfig는 config.yaml을 읽습니다.
+// LoadConfig reads config.yaml.
 func LoadConfig() (*Config, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {
@@ -124,7 +124,7 @@ func LoadConfig() (*Config, error) {
 		return nil, err
 	}
 
-	// 환경 변수는 CI/CD에서 안전하게 주입할 수 있도록 설정 파일보다 우선합니다.
+	// Environment variables take precedence over the config file for safe CI/CD injection.
 	if token := os.Getenv("PPM_AUTH_TOKEN"); token != "" {
 		cfg.AuthToken = token
 	}
@@ -134,10 +134,10 @@ func LoadConfig() (*Config, error) {
 	if registryURL := os.Getenv("PPM_REGISTRY_URL"); registryURL != "" {
 		cfg.RegistryURL = registryURL
 	}
-	// 명시적 설정과 환경 변수가 없으면 OS credential store 또는 gh 인증을 사용합니다.
+	// Without an explicit setting or environment variable, use the OS credential store or gh auth.
 	cfg.AuthToken = auth.ResolveToken(cfg.AuthToken)
 
-	// InstallPath가 비어 있으면 기본값 설정
+	// Set default when InstallPath is empty
 	if cfg.InstallPath == "" {
 		cfg.InstallPath = paths.BinDir
 	}
@@ -145,7 +145,7 @@ func LoadConfig() (*Config, error) {
 	return cfg, nil
 }
 
-// EnsureConfigDir는 설정 디렉터리가 없으면 생성합니다.
+// EnsureConfigDir creates the config directory if it does not exist.
 func EnsureConfigDir() (string, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {
@@ -157,7 +157,7 @@ func EnsureConfigDir() (string, error) {
 	return paths.ConfigDir, nil
 }
 
-// GenerateDefaultConfig는 기본 설정 파일을 생성합니다.
+// GenerateDefaultConfig creates a default config file.
 func GenerateDefaultConfig() error {
 	configDir, err := EnsureConfigDir()
 	if err != nil {
@@ -166,7 +166,7 @@ func GenerateDefaultConfig() error {
 
 	configPath := filepath.Join(configDir, "config.yaml")
 
-	// 이미 존재하면 생성하지 않음
+	// Skip creation if it already exists
 	if _, err := os.Stat(configPath); err == nil {
 		return apperr.New(apperr.CodeConfig, "config.yaml already exists")
 	} else if !os.IsNotExist(err) {
@@ -180,7 +180,7 @@ func GenerateDefaultConfig() error {
 	return SaveConfig(cfg)
 }
 
-// GetPackagesDir는 패키지 압축 해제 디렉터리 경로를 반환합니다.
+// GetPackagesDir returns the package extraction directory path.
 func GetPackagesDir() (string, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {
@@ -189,7 +189,7 @@ func GetPackagesDir() (string, error) {
 	return paths.PackageDir, nil
 }
 
-// GetCacheDir는 로컬 다운로드 캐시 디렉터리 경로를 반환합니다.
+// GetCacheDir returns the local download cache directory path.
 func GetCacheDir() (string, error) {
 	paths, err := platform.GetPaths()
 	if err != nil {

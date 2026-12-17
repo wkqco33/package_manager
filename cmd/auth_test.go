@@ -29,8 +29,8 @@ func newTestAuthDependencies(out io.Writer) authDependencies {
 	}
 }
 
-// auth status는 실제로 사용되는 소스와 함께 각 후보 소스의 감지 여부를 보여주어야
-// 합니다. 그래야 auth logout 후에도 gh 토큰이 계속 사용되는 이유를 알 수 있습니다.
+// auth status must show the active source along with detection of each candidate source
+// so users can see why the gh token keeps being used after auth logout.
 func TestAuthStatusShowsActiveSourceAndAllCandidates(t *testing.T) {
 	var out bytes.Buffer
 	command := newAuthCommand(newTestAuthDependencies(&out))
@@ -67,8 +67,8 @@ func TestAuthStatusReportsNotLoggedIn(t *testing.T) {
 	}
 }
 
-// ppm auth logout은 ppm이 저장한 토큰만 지웁니다. gh CLI나 환경 변수 토큰이
-// 남아 있으면 계속 사용되므로, 그 사실과 해제 방법을 안내해야 합니다.
+// ppm auth logout deletes only the token stored by ppm. gh CLI and env var tokens
+// remain usable, so it must explain that fact and how to remove them.
 func TestAuthLogoutWarnsAboutRemainingSources(t *testing.T) {
 	var out bytes.Buffer
 	loggedOut := false
@@ -138,8 +138,8 @@ func TestAuthLogoutPropagatesFailure(t *testing.T) {
 	}
 }
 
-// config.yaml에 원시 auth_token이 있을 때만 해당 소스가 감지되어야 합니다.
-// LoadConfig는 토큰을 해석하므로 status는 해석 전 값을 사용해야 합니다.
+// The config.yaml source must be detected only when a raw auth_token is present.
+// LoadConfig resolves the token, so status must use the unresolved value.
 func TestAuthStatusUsesRawConfigToken(t *testing.T) {
 	var out bytes.Buffer
 	deps := newTestAuthDependencies(&out)

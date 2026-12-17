@@ -28,7 +28,7 @@ func defaultInfoDependencies() infoDependencies {
 	}
 }
 
-// infoCmd는 info 명령입니다.
+// infoCmd is the info command.
 var infoCmd = newInfoCommand(defaultInfoDependencies())
 
 var infoJSON bool
