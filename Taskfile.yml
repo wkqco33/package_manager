@@ -71,6 +71,26 @@ tasks:
     cmds:
       - go fmt ./...
 
+  fmt:check:
+    desc: gofmt 적용이 필요한 파일이 있으면 실패
+    cmds:
+      - |
+        unformatted="$(gofmt -l .)"
+        if [ -n "$unformatted" ]; then
+          echo "The following files are not formatted:"
+          echo "$unformatted"
+          exit 1
+        fi
+
+  verify:
+    desc: 전체 검증 게이트 (fmt 검사, vet, test, race, build)
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: test
+      - task: test-race
+      - task: build
+
   install:
     desc: 빌드 후 로컬 경로(INSTALL_DIR)에 설치
     deps: [build]
