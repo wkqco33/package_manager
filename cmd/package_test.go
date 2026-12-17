@@ -2,9 +2,14 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -132,5 +137,105 @@ func TestPackageValidateCommand(t *testing.T) {
 
 	if err := ExecuteArgs([]string{"package", "validate", invalidPath}); err == nil {
 		t.Error("expected package validate on invalid manifest to fail, got nil")
+	}
+}
+
+func TestPackageKeygenCreatesRestrictedPrivateKey(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), "signing.key")
+
+	if err := ExecuteArgs([]string{"package", "keygen", "--out", keyPath}); err != nil {
+		t.Fatalf("package keygen error = %v", err)
+	}
+	info, err := os.Stat(keyPath)
+	if err != nil {
+		t.Fatalf("private key file missing: %v", err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("private key mode = %o, want 600", info.Mode().Perm())
+	}
+	if err := ExecuteArgs([]string{"package", "keygen", "--out", keyPath}); err == nil {
+		t.Fatal("expected keygen to refuse an existing key without --force")
+	}
+	if err := ExecuteArgs([]string{"package", "keygen", "--out", keyPath, "--force"}); err != nil {
+		t.Fatalf("package keygen --force error = %v", err)
+	}
+}
+
+func TestPackageSignCreatesChecksumAndSignature(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "signing.key")
+	if err := ExecuteArgs([]string{"package", "keygen", "--out", keyPath}); err != nil {
+		t.Fatalf("package keygen error = %v", err)
+	}
+	archivePath := filepath.Join(dir, "tool_linux_amd64.tar.gz")
+	content := []byte("release archive payload")
+	if err := os.WriteFile(archivePath, content, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ExecuteArgs([]string{"package", "sign", archivePath, "--key", keyPath}); err != nil {
+		t.Fatalf("package sign error = %v", err)
+	}
+
+	checksumData, err := os.ReadFile(archivePath + ".sha256")
+	if err != nil {
+		t.Fatalf("checksum sidecar missing: %v", err)
+	}
+	sum := sha256.Sum256(content)
+	if !strings.HasPrefix(string(checksumData), hex.EncodeToString(sum[:])) {
+		t.Fatalf("checksum sidecar = %q, want the archive digest", checksumData)
+	}
+	signatureData, err := os.ReadFile(archivePath + ".sig")
+	if err != nil {
+		t.Fatalf("signature sidecar missing: %v", err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(signatureData)))
+	if err != nil || len(decoded) != ed25519.SignatureSize {
+		t.Fatalf("signature sidecar = %q, want a %d byte base64 signature", signatureData, ed25519.SignatureSize)
+	}
+}
+
+func TestPackageSignRequiresExistingKey(t *testing.T) {
+	archivePath := filepath.Join(t.TempDir(), "tool.tar.gz")
+	if err := os.WriteFile(archivePath, []byte("payload"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExecuteArgs([]string{"package", "sign", archivePath, "--key", filepath.Join(t.TempDir(), "missing.key")}); err == nil {
+		t.Fatal("expected signing without a key file to fail")
+	}
+}
+
+func TestPackageKeygenRejectsSymlinkTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation requires elevated privileges on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.key")
+	linkPath := filepath.Join(dir, "link.key")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ExecuteArgs([]string{"package", "keygen", "--out", linkPath, "--force"}); err == nil {
+		t.Fatal("expected keygen to reject a symlink target")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "keep" {
+		t.Fatalf("symlink target was overwritten: %q", data)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".ppm-key-") {
+			t.Fatalf("temp key file left behind: %s", entry.Name())
+		}
 	}
 }

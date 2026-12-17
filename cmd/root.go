@@ -145,7 +145,7 @@ func validateCommandPath(args []string) error {
 		"cache":    {"list": true, "clean": true},
 		"config":   {"show": true, "set": true},
 		"manifest": {"validate": true},
-		"package":  {"init": true, "validate": true},
+		"package":  {"init": true, "validate": true, "keygen": true, "sign": true},
 	}
 	if allowed, ok := subcommands[tokens[0]]; ok && len(tokens) > 1 && !allowed[tokens[1]] {
 		return apperr.New(apperr.CodeInvalidInput, "unknown command %q for %s", tokens[1], tokens[0])

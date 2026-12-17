@@ -19,7 +19,7 @@ func newPackageCommand() *wcli.Command {
 	cmd := &wcli.Command{
 		Use:   "package",
 		Short: "패키지 가이드 조회 및 패키지 개발 관리",
-		Long:  `패키지 등록 및 배포 가이드(PACKAGE_GUIDE.md)를 확인하거나, 서브커맨드를 통해 프로젝트 매니페스트(ppm.json)를 생성 및 검증합니다.`,
+		Long:  `패키지 등록 및 배포 가이드(PACKAGE_GUIDE.md)를 확인하거나, 서브커맨드로 매니페스트(ppm.json) 생성·검증과 릴리스 체크섬·서명 생성(keygen, sign)을 수행합니다.`,
 		Run: func(ctx *wcli.Context) error {
 			guide := PackageGuide
 			if guide == "" {
@@ -37,6 +37,8 @@ func newPackageCommand() *wcli.Command {
 
 	cmd.AddCommand(newPackageInitCommand())
 	cmd.AddCommand(newPackageValidateCommand())
+	cmd.AddCommand(newPackageKeygenCommand())
+	cmd.AddCommand(newPackageSignCommand())
 	return cmd
 }
 
