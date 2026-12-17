@@ -1,8 +1,12 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/wkqco33/package_manager/internal/apperr"
 	"github.com/wkqco33/package_manager/internal/auth"
@@ -73,8 +77,74 @@ func SetValue(cfg *Config, key, value string) error {
 		cfg.AuthToken = value
 	case "install_path":
 		cfg.InstallPath = value
+	case "registries":
+		cfg.Registries = parseListValue(value)
+	case "trusted_owners":
+		cfg.TrustedOwners = parseListValue(value)
+	case "require_checksum":
+		parsed, err := parseBoolValue(value)
+		if err != nil {
+			return apperr.Wrap(apperr.CodeInvalidInput, err, "require_checksum")
+		}
+		cfg.RequireChecksum = parsed
+	case "require_signature":
+		parsed, err := parseBoolValue(value)
+		if err != nil {
+			return apperr.Wrap(apperr.CodeInvalidInput, err, "require_signature")
+		}
+		cfg.RequireSignature = parsed
+	case "signature_public_key":
+		if err := validatePublicKey(value); err != nil {
+			return err
+		}
+		cfg.SignaturePublicKey = strings.TrimSpace(value)
 	default:
 		return apperr.New(apperr.CodeInvalidInput, "unsupported configuration key: %s", key)
+	}
+	return nil
+}
+
+// parseBoolValue accepts only the literal true/false so a typo cannot silently
+// disable a verification flag.
+func parseBoolValue(value string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("must be true or false: %s", value)
+	}
+}
+
+// parseListValue splits a comma-separated configuration value. An empty value
+// clears the list.
+func parseListValue(value string) []string {
+	items := make([]string, 0)
+	for _, item := range strings.Split(value, ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			items = append(items, trimmed)
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	return items
+}
+
+// validatePublicKey rejects a signature_public_key that could never verify a
+// signature, so a typo fails at configuration time.
+func validatePublicKey(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return apperr.New(apperr.CodeInvalidInput, "signature_public_key must be base64 encoded")
+	}
+	if len(decoded) != ed25519.PublicKeySize {
+		return apperr.New(apperr.CodeInvalidInput, "signature_public_key must be a %d byte Ed25519 public key", ed25519.PublicKeySize)
 	}
 	return nil
 }
@@ -92,6 +162,17 @@ func ReadConfigToken() (string, error) {
 		return "", err
 	}
 	return cfg.AuthToken, nil
+}
+
+// LoadRawConfig reads config.yaml without resolving auth tokens from the
+// environment, the credential store or the gh CLI. Configuration commands must
+// use it so `ppm config set` never persists a resolved token.
+func LoadRawConfig() (*Config, error) {
+	paths, err := platform.GetPaths()
+	if err != nil {
+		return nil, apperr.Wrap(apperr.CodeFileSystem, err, "could not get platform paths")
+	}
+	return readRawConfig(paths)
 }
 
 // readRawConfig reads only config.yaml and ignores environment variables and auth sources.

@@ -16,6 +16,7 @@ import (
 
 type configDependencies struct {
 	LoadConfig    func() (*config.Config, error)
+	LoadRawConfig func() (*config.Config, error)
 	DefaultConfig func() (*config.Config, error)
 	SaveConfig    func(*config.Config) error
 	SetValue      func(*config.Config, string, string) error
@@ -26,6 +27,7 @@ type configDependencies struct {
 func defaultConfigDependencies() configDependencies {
 	return configDependencies{
 		LoadConfig:    config.LoadConfig,
+		LoadRawConfig: config.LoadRawConfig,
 		DefaultConfig: config.DefaultConfig,
 		SaveConfig:    config.SaveConfig,
 		SetValue:      config.SetValue,
@@ -84,7 +86,13 @@ func newConfigSetCommand(deps configDependencies) *wcli.Command {
 				return err
 			}
 
-			cfg, err := deps.LoadConfig()
+			// Read the raw file so a token resolved from the environment, the
+			// credential store or gh is never written back into config.yaml.
+			loadCfg := deps.LoadRawConfig
+			if loadCfg == nil {
+				loadCfg = deps.LoadConfig
+			}
+			cfg, err := loadCfg()
 			if err != nil {
 				if !errors.Is(err, config.ErrConfigNotFound) {
 					return err

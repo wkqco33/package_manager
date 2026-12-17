@@ -302,3 +302,29 @@ func TestExecuteArgsRejectsUnknownCommand(t *testing.T) {
 		t.Fatal("unknown subcommand must return a non-zero error")
 	}
 }
+
+func TestConfigSetDoesNotPersistResolvedToken(t *testing.T) {
+	var saved *config.Config
+	command := newConfigCommand(configDependencies{
+		LoadConfig:    func() (*config.Config, error) { return &config.Config{AuthToken: "resolved-from-gh"}, nil },
+		LoadRawConfig: func() (*config.Config, error) { return &config.Config{}, nil },
+		SaveConfig: func(value *config.Config) error {
+			saved = value
+			return nil
+		},
+		SetValue: config.SetValue,
+	})
+
+	if err := command.Execute([]string{"set", "require_checksum", "true"}); err != nil {
+		t.Fatalf("config set error = %v", err)
+	}
+	if saved == nil {
+		t.Fatal("config was not saved")
+	}
+	if saved.AuthToken != "" {
+		t.Fatalf("saved auth_token = %q, want it left untouched", saved.AuthToken)
+	}
+	if !saved.RequireChecksum {
+		t.Fatal("require_checksum was not applied")
+	}
+}

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -169,5 +171,83 @@ func TestReadConfigTokenWithoutConfigFile(t *testing.T) {
 
 	if _, err := ReadConfigToken(); !errors.Is(err, ErrConfigNotFound) {
 		t.Fatalf("ReadConfigToken() error = %v, want ErrConfigNotFound", err)
+	}
+}
+
+func TestSetValueSupportsAllConfigurationKeys(t *testing.T) {
+	cfg := &Config{}
+
+	if err := SetValue(cfg, "registry_url", "https://api.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "registries", " https://mirror.example.com , https://backup.example.com "); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "trusted_owners", "wkqco33, partner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "require_checksum", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "require_signature", "TRUE"); err != nil {
+		t.Fatal(err)
+	}
+	publicKey := make([]byte, ed25519.PublicKeySize)
+	encoded := base64.StdEncoding.EncodeToString(publicKey)
+	if err := SetValue(cfg, "signature_public_key", encoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "install_path", "/usr/local/bin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.RegistryURL != "https://api.example.com" || cfg.InstallPath != "/usr/local/bin" {
+		t.Fatalf("string keys not applied: %+v", cfg)
+	}
+	if len(cfg.Registries) != 2 || cfg.Registries[1] != "https://backup.example.com" {
+		t.Fatalf("registries = %v, want trimmed entries", cfg.Registries)
+	}
+	if len(cfg.TrustedOwners) != 2 || cfg.TrustedOwners[0] != "wkqco33" {
+		t.Fatalf("trusted_owners = %v, want trimmed entries", cfg.TrustedOwners)
+	}
+	if !cfg.RequireChecksum || !cfg.RequireSignature {
+		t.Fatalf("boolean keys not applied: %+v", cfg)
+	}
+	if cfg.SignaturePublicKey != encoded {
+		t.Fatalf("signature_public_key = %q, want %q", cfg.SignaturePublicKey, encoded)
+	}
+}
+
+func TestSetValueClearsListsWithEmptyValue(t *testing.T) {
+	cfg := &Config{Registries: []string{"https://mirror.example.com"}, TrustedOwners: []string{"owner"}}
+
+	if err := SetValue(cfg, "registries", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetValue(cfg, "trusted_owners", " , "); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Registries != nil || cfg.TrustedOwners != nil {
+		t.Fatalf("lists were not cleared: %+v", cfg)
+	}
+}
+
+func TestSetValueRejectsInvalidValues(t *testing.T) {
+	tests := map[string]struct {
+		key, value string
+	}{
+		"non boolean checksum flag":  {key: "require_checksum", value: "yes"},
+		"non boolean signature flag": {key: "require_signature", value: "maybe"},
+		"not base64 public key":      {key: "signature_public_key", value: "not base64 !!"},
+		"short public key":           {key: "signature_public_key", value: base64.StdEncoding.EncodeToString([]byte("short"))},
+		"unknown key":                {key: "unknown_key", value: "value"},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			if err := SetValue(&Config{}, tc.key, tc.value); err == nil {
+				t.Fatal("expected an invalid value to be rejected")
+			}
+		})
 	}
 }
