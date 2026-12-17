@@ -35,13 +35,13 @@ var (
 	versionMode bool
 )
 
-// Execute는 프로세스의 커맨드라인 인자로 루트 명령을 실행합니다.
+// Execute runs the root command with the process command-line arguments.
 func Execute() error {
 	return ExecuteArgs(os.Args[1:])
 }
 
-// ExecuteArgs는 전달받은 인자로 루트 명령을 실행합니다.
-// 프로세스 전역 os.Args에 의존하지 않아 CLI 실행을 독립적으로 테스트할 수 있습니다.
+// ExecuteArgs runs the root command with the given arguments.
+// It does not depend on process-global os.Args, so CLI execution can be tested independently.
 func ExecuteArgs(args []string) error {
 	rootCmd.ResetFlags()
 	if requestedRootVersion(args) {
@@ -93,8 +93,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&noColorMode, "no-color", "", false, "ANSI 색상과 애니메이션 비활성화")
 	rootCmd.PersistentFlags().BoolVar(&noInputMode, "no-input", "", false, "대화형 입력 금지")
 	rootCmd.PersistentFlags().BoolVar(&versionMode, "version", "v", false, "ppm 버전 출력")
-	// 루트 전역 플래그는 여기서 설정합니다.
-	// rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "설정 파일 경로 (기본값: $HOME/.config/ppm/config.yaml)")
+	// Root persistent flags are configured here.
+	// rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config path (default: $HOME/...)")
 }
 
 func configureOutput() {
@@ -123,8 +123,8 @@ func requestedRootVersion(args []string) bool {
 	return false
 }
 
-// wcli v0.2.0은 알 수 없는 최상위/그룹 명령을 도움말로 처리해 exit 0을 반환합니다.
-// 실행 전에 명령 경로를 검증해 오타가 성공으로 오인되지 않도록 합니다.
+// wcli v0.2.0 treats unknown top-level/group commands as help and exits 0.
+// Validate the command path first so typos are not mistaken for success.
 func validateCommandPath(args []string) error {
 	tokens := commandTokens(args)
 	if len(tokens) == 0 {
@@ -138,7 +138,7 @@ func validateCommandPath(args []string) error {
 		"verify": true, "version": true,
 	}
 	if !topLevel[tokens[0]] {
-		return fmt.Errorf("unknown command %q", tokens[0])
+		return apperr.New(apperr.CodeInvalidInput, "unknown command %q", tokens[0])
 	}
 	subcommands := map[string]map[string]bool{
 		"auth":     {"login": true, "status": true, "logout": true},
@@ -148,7 +148,7 @@ func validateCommandPath(args []string) error {
 		"package":  {"init": true, "validate": true},
 	}
 	if allowed, ok := subcommands[tokens[0]]; ok && len(tokens) > 1 && !allowed[tokens[1]] {
-		return fmt.Errorf("unknown command %q for %s", tokens[1], tokens[0])
+		return apperr.New(apperr.CodeInvalidInput, "unknown command %q for %s", tokens[1], tokens[0])
 	}
 	return nil
 }
@@ -167,18 +167,44 @@ func commandTokens(args []string) []string {
 	return tokens
 }
 
-// PrintError는 가능하면 AppError 정보를 활용해 오류를 출력합니다.
+// PrintError writes the error to stderr, using AppError details when available.
 func PrintError(err error) {
 	if err == nil {
 		return
 	}
 	var appErr *apperr.AppError
 	if errors.As(err, &appErr) {
-		logger.Error("[%s] %s", appErr.Code.String(), appErr.Message)
+		// Keep the wrapped cause in the message so the reason survives without --debug.
 		if appErr.Err != nil {
-			logger.Debug("Underlying error", "error", appErr.Err)
+			logger.Error("[%s] %s: %v", appErr.Code.String(), appErr.Message, appErr.Err)
+			return
 		}
-	} else {
-		logger.Error("%v", err)
+		logger.Error("[%s] %s", appErr.Code.String(), appErr.Message)
+		return
 	}
+	logger.Error("%v", err)
+}
+
+// ExitCode maps an error to the process exit code so scripts can tell usage
+// errors apart from runtime failures: 0 success, 2 invalid input, 1 otherwise.
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var appErr *apperr.AppError
+	if errors.As(err, &appErr) && appErr.Code == apperr.CodeInvalidInput {
+		return 2
+	}
+	return 1
+}
+
+// Run executes the CLI for args, reports any error, and returns the exit code
+// the process should use. Returning the code keeps main testable.
+func Run(args []string) int {
+	err := ExecuteArgs(args)
+	if err == nil {
+		return 0
+	}
+	PrintError(err)
+	return ExitCode(err)
 }

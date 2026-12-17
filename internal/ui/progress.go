@@ -9,15 +9,15 @@ import (
 	"time"
 )
 
-// AnimationEnabled는 비대화형 출력에서 spinner/progress를 끄기 위한 설정입니다.
+// AnimationEnabled turns off spinner/progress output for non-interactive output.
 var AnimationEnabled = true
 
-// outputMu는 병렬 설치 시 터미널 출력이 섞이지 않도록 직렬화합니다.
+// outputMu serializes terminal output so it does not interleave during parallel installs.
 var outputMu sync.Mutex
 
 const renderInterval = 100 * time.Millisecond
 
-// ProgressBar 데이터 중심 구조체 (진행률 표시)
+// ProgressBar is a data-oriented struct (progress display)
 type ProgressBar struct {
 	Total      int64
 	Current    int64
@@ -26,7 +26,7 @@ type ProgressBar struct {
 	lastRender time.Time
 }
 
-// NewProgressBar는 초기화된 상태의 ProgressBar를 반환합니다.
+// NewProgressBar returns an initialized ProgressBar.
 func NewProgressBar(total int64, width int, prefix string) *ProgressBar {
 	return &ProgressBar{
 		Total:   total,
@@ -36,7 +36,7 @@ func NewProgressBar(total int64, width int, prefix string) *ProgressBar {
 	}
 }
 
-// Update는 진행 상황 데이터를 갱신하고, renderInterval마다 화면을 다시 그립니다.
+// Update updates progress data and redraws the screen every renderInterval.
 func (p *ProgressBar) Update(current int64) {
 	p.Current = current
 	if !AnimationEnabled {
@@ -51,12 +51,12 @@ func (p *ProgressBar) Update(current int64) {
 	}
 }
 
-// Increment는 1만큼 진행도를 올립니다.
+// Increment advances the progress by 1.
 func (p *ProgressBar) Increment() {
 	p.Update(p.Current + 1)
 }
 
-// Finish는 100% 진행으로 설정하고 줄을 바꿉니다. outputMu를 보유한 채 렌더와 개행을 원자적으로 처리합니다.
+// Finish sets progress to 100% and moves to a new line. It handles rendering and the newline atomically while holding outputMu.
 func (p *ProgressBar) Finish() {
 	if !AnimationEnabled {
 		return
@@ -70,7 +70,7 @@ func (p *ProgressBar) Finish() {
 	fmt.Fprintln(os.Stderr)
 }
 
-// Render는 outputMu를 잡고 현재 상태를 화면에 출력합니다.
+// Render acquires outputMu and writes the current state to the screen.
 func (p *ProgressBar) Render() {
 	if !AnimationEnabled {
 		return
@@ -80,10 +80,10 @@ func (p *ProgressBar) Render() {
 	p.render()
 }
 
-// render는 mutex 없이 실제 출력을 수행합니다. 반드시 outputMu를 보유한 상태에서 호출하세요.
+// render performs the actual output without a mutex. It must be called while holding outputMu.
 func (p *ProgressBar) render() {
 	if p.Total <= 0 {
-		// 진행률을 모를 때의 출력 방식 (단순 바이트 단위 등)
+		// Output format when the progress total is unknown (e.g. simple byte counts)
 		fmt.Fprintf(os.Stderr, "\r\033[K%s %d bytes", Info(p.Prefix), p.Current)
 		return
 	}
@@ -91,12 +91,12 @@ func (p *ProgressBar) render() {
 	percent := float64(p.Current) / float64(p.Total) * 100
 	completedWidth := int(float64(p.Width) * (float64(p.Current) / float64(p.Total)))
 
-	// 진행 바 문자: ▰(채움), ▱(비움)
+	// Progress bar characters: ▰ (filled), ▱ (empty)
 	completed := strings.Repeat("▰", completedWidth)
 	empty := strings.Repeat("▱", p.Width-completedWidth)
 
-	// \r: 커서를 줄 맨 앞으로 이동
-	// \033[K: 커서 위치부터 줄 끝까지 지움
+	// \r: move the cursor to the start of the line
+	// \033[K: clear from the cursor position to the end of the line
 	fmt.Fprintf(os.Stderr, "\r\033[K%s  %s%s%s %3.0f%% %s",
 		Label(p.Prefix),
 		Highlight(completed),
@@ -107,10 +107,10 @@ func (p *ProgressBar) render() {
 	)
 }
 
-// Spinner 애니메이션 프레임
+// Spinner animation frames
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// Spinner 구조체 (다운로드 등 진행도를 알 수 없을 때 사용)
+// Spinner struct (used when progress cannot be known, such as downloads)
 type Spinner struct {
 	CurrentIdx  int
 	Prefix      string
@@ -119,9 +119,15 @@ type Spinner struct {
 	startedChan chan struct{}
 	startOnce   sync.Once
 	stopOnce    sync.Once
+	// animated records whether Start actually printed frames, so Stop only
+	// clears the line when something was drawn.
+	animated bool
+	// isTerminal reports whether frames can be drawn; NewSpinner wires the
+	// default and tests inject their own decision.
+	isTerminal func(*os.File) bool
 }
 
-// NewSpinner는 새로운 Spinner 구조체를 생성합니다.
+// NewSpinner creates a new Spinner struct.
 func NewSpinner(prefix string) *Spinner {
 	return &Spinner{
 		CurrentIdx:  0,
@@ -129,17 +135,19 @@ func NewSpinner(prefix string) *Spinner {
 		StopChan:    make(chan struct{}),
 		doneChan:    make(chan struct{}),
 		startedChan: make(chan struct{}),
+		isTerminal:  isTerminal,
 	}
 }
 
-// Start는 고루틴을 통해 스피너를 출력합니다. 채널 데이터로 종료 흐름을 제어합니다.
+// Start prints the spinner via a goroutine. Channel data controls the shutdown flow.
 func (s *Spinner) Start() {
 	s.startOnce.Do(func() {
-		if !AnimationEnabled || !isTerminal(os.Stderr) {
+		if !AnimationEnabled || s.isTerminal == nil || !s.isTerminal(os.Stderr) {
 			close(s.startedChan)
 			close(s.doneChan)
 			return
 		}
+		s.animated = true
 		select {
 		case <-s.StopChan:
 			close(s.startedChan)
@@ -175,7 +183,7 @@ func (s *Spinner) Start() {
 	})
 }
 
-// Stop은 채널을 닫아서 스피너를 멈추고 현재 줄을 지웁니다.
+// Stop closes the channel to stop the spinner and clears the current line.
 func (s *Spinner) Stop() {
 	s.stopOnce.Do(func() {
 		close(s.StopChan)
@@ -183,6 +191,9 @@ func (s *Spinner) Stop() {
 		case <-s.startedChan:
 			<-s.doneChan
 		default:
+			return
+		}
+		if !s.animated {
 			return
 		}
 		outputMu.Lock()
@@ -199,7 +210,7 @@ func isTerminal(file *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// ProgressReader는 io.Reader를 감싸서 읽을 때마다 ProgressBar를 업데이트하는 래퍼입니다.
+// ProgressReader is a wrapper around io.Reader that updates the ProgressBar on each read.
 type ProgressReader struct {
 	Reader io.ReadCloser
 	Bar    *ProgressBar

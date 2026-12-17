@@ -34,7 +34,7 @@ func defaultCleanDependencies() cleanDependencies {
 	}
 }
 
-// cleanCmd는 clean 명령입니다.
+// cleanCmd is the clean command.
 var cleanCmd = newCleanCommand(defaultCleanDependencies())
 
 func newCleanCommand(deps cleanDependencies) *wcli.Command {
@@ -118,18 +118,18 @@ func performCleanUnused(packagesDir, installPath string) error {
 	return nil
 }
 
-// collectActiveDirs는 installPath에 설치된 바이너리들을 기준으로 현재 활성 상태인
-// packagesDir의 직계 하위 디렉터리 이름 집합을 반환합니다.
+// collectActiveDirs returns the set of direct child directory names under packagesDir
+// that are currently active based on the binaries installed in installPath.
 //
-// Unix에서는 설치 바이너리가 packagesDir를 가리키는 심볼릭 링크이므로 링크 대상으로 판별하고,
-// Windows에서는 심볼릭 링크 대신 파일을 복사하므로(see archive.*.Link) 링크가 존재하지 않습니다.
-// 따라서 복사본의 경우 설치된 바이너리와 내용이 동일한 파일을 가진 패키지 디렉터리를 활성으로 판별합니다.
+// On Unix, installed binaries are symlinks into packagesDir, so we use the link target;
+// on Windows files are copied instead of symlinked (see archive.*.Link), so no link exists.
+// For copies, a package directory is active when it holds a file matching the installed binary.
 func collectActiveDirs(packagesDir, installPath string, pkgEntries []os.DirEntry) map[string]bool {
 	activeDirs := make(map[string]bool)
 
 	entries, err := os.ReadDir(installPath)
 	if err != nil {
-		// 설치 경로를 읽을 수 없으면 활성 버전을 신뢰성 있게 판별할 수 없습니다.
+		// If the install path cannot be read, active versions cannot be determined reliably.
 		return activeDirs
 	}
 
@@ -139,16 +139,16 @@ func collectActiveDirs(packagesDir, installPath string, pkgEntries []os.DirEntry
 		}
 		fullPath := filepath.Join(installPath, entry.Name())
 
-		// 1) 심볼릭 링크인 경우(Unix): 링크 대상으로 활성 디렉터리를 판별
+		// 1) Symlink (Unix): identify the active directory from the link target
 		if linkTarget, err := os.Readlink(fullPath); err == nil {
 			if name := activeDirFromLinkTarget(packagesDir, linkTarget); name != "" {
 				activeDirs[name] = true
-				logger.Debug("활성 패키지 감지(링크): %s", name)
+				logger.Debug("active package detected via link", "package", name)
 			}
 			continue
 		}
 
-		// 2) 일반 파일인 경우(Windows 복사본 등): 내용 비교로 활성 디렉터리를 판별
+		// 2) Regular file (Windows copy, etc.): identify the active directory by content comparison
 		info, err := entry.Info()
 		if err != nil {
 			continue
@@ -164,7 +164,7 @@ func collectActiveDirs(packagesDir, installPath string, pkgEntries []os.DirEntry
 			pkgDir := filepath.Join(packagesDir, pe.Name())
 			if dirContainsMatchingFile(pkgDir, info.Size(), installedHash) {
 				activeDirs[pe.Name()] = true
-				logger.Debug("활성 패키지 감지(복사본): %s", pe.Name())
+				logger.Debug("active package detected via copy", "package", pe.Name())
 				break
 			}
 		}
@@ -173,9 +173,9 @@ func collectActiveDirs(packagesDir, installPath string, pkgEntries []os.DirEntry
 	return activeDirs
 }
 
-// activeDirFromLinkTarget는 심볼릭 링크 대상이 packagesDir 내부를 가리키는 경우
-// 해당하는 packagesDir의 직계 하위 디렉터리 이름을 반환합니다.
-// 예: .../packages/repo-v1.0.0/repo -> repo-v1.0.0
+// activeDirFromLinkTarget returns the name of the packagesDir child directory when the
+// symlink target points inside packagesDir.
+// Example: .../packages/repo-v1.0.0/repo -> repo-v1.0.0
 func activeDirFromLinkTarget(packagesDir, linkTarget string) string {
 	if !strings.Contains(linkTarget, packagesDir) {
 		return ""
@@ -191,14 +191,14 @@ func activeDirFromLinkTarget(packagesDir, linkTarget string) string {
 	return parts[0]
 }
 
-// dirContainsMatchingFile는 dir 하위에 주어진 크기와 SHA-256 해시가 일치하는 파일이 있으면 true를 반환합니다.
+// dirContainsMatchingFile reports whether dir contains a file with the given size and SHA-256 hash.
 func dirContainsMatchingFile(dir string, size int64, target [sha256.Size]byte) bool {
 	found := false
 	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
-		// 크기로 먼저 거른 뒤 해시를 비교합니다.
+		// Filter by size first, then compare the hash.
 		if info.Size() != size {
 			return nil
 		}
@@ -211,7 +211,7 @@ func dirContainsMatchingFile(dir string, size int64, target [sha256.Size]byte) b
 	return found
 }
 
-// hashFile은 파일의 SHA-256 해시를 계산합니다.
+// hashFile computes the SHA-256 hash of a file.
 func hashFile(path string) ([sha256.Size]byte, error) {
 	var sum [sha256.Size]byte
 	f, err := os.Open(path)

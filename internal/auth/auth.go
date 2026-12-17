@@ -1,4 +1,4 @@
-// Package auth는 GitHub 인증 정보의 조회와 OAuth Device Flow를 담당합니다.
+// Package auth resolves GitHub credentials and runs the OAuth Device Flow.
 package auth
 
 import (
@@ -23,7 +23,7 @@ import (
 
 const (
 	GitHubHost = "github.com"
-	// GitHub OAuth App의 Client ID는 비밀값이 아니므로 실행 파일에 포함할 수 있습니다.
+	// The GitHub OAuth App Client ID is not a secret, so it may be embedded in the binary.
 	GitHubClientID = "Ov23liXrOIgHjyvOIMIV"
 	keyringService = "ppm/github"
 	keyringUser    = "access-token"
@@ -64,13 +64,25 @@ func (keyringStore) Get(s, u string) (string, error) { return keyring.Get(s, u) 
 func (keyringStore) Set(s, u, p string) error        { return keyring.Set(s, u, p) }
 func (keyringStore) Delete(s, u string) error        { return keyring.Delete(s, u) }
 
-type persistentStore struct{}
+// persistentStore keeps the token in the OS keyring and falls back to a 0600
+// file when the keyring is unavailable. The keyring and path are fields so the
+// fallback can be tested without touching the process-wide keyring.
+type persistentStore struct {
+	keyring CredentialStore
+	path    func() (string, error)
+}
 
-func (persistentStore) Get(service, user string) (string, error) {
-	if token, err := (keyringStore{}).Get(service, user); err == nil && token != "" {
-		return token, nil
+func defaultPersistentStore() CredentialStore {
+	return persistentStore{keyring: keyringStore{}, path: credentialPath}
+}
+
+func (s persistentStore) Get(service, user string) (string, error) {
+	if s.keyring != nil {
+		if token, err := s.keyring.Get(service, user); err == nil && token != "" {
+			return token, nil
+		}
 	}
-	path, err := credentialPath()
+	path, err := s.path()
 	if err != nil {
 		return "", err
 	}
@@ -81,11 +93,13 @@ func (persistentStore) Get(service, user string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-func (persistentStore) Set(service, user, password string) error {
-	if err := (keyringStore{}).Set(service, user, password); err == nil {
-		return nil
+func (s persistentStore) Set(service, user, password string) error {
+	if s.keyring != nil {
+		if err := s.keyring.Set(service, user, password); err == nil {
+			return nil
+		}
 	}
-	path, err := credentialPath()
+	path, err := s.path()
 	if err != nil {
 		return err
 	}
@@ -98,9 +112,12 @@ func (persistentStore) Set(service, user, password string) error {
 	return os.Chmod(path, 0600)
 }
 
-func (persistentStore) Delete(service, user string) error {
-	keyringErr := (keyringStore{}).Delete(service, user)
-	path, pathErr := credentialPath()
+func (s persistentStore) Delete(service, user string) error {
+	var keyringErr error
+	if s.keyring != nil {
+		keyringErr = s.keyring.Delete(service, user)
+	}
+	path, pathErr := s.path()
 	if pathErr != nil {
 		return pathErr
 	}
@@ -125,11 +142,11 @@ func credentialPath() (string, error) {
 	return filepath.Join(paths.ConfigDir, "credentials"), nil
 }
 
-var store CredentialStore = persistentStore{}
+var store CredentialStore = defaultPersistentStore()
 
 var ErrNotAuthenticated = errors.New("github authentication is not configured")
 
-// ResolveToken은 명시적 토큰, OS credential store, gh 순서로 인증 정보를 찾습니다.
+// ResolveToken looks for credentials in order: explicit token, OS credential store, gh.
 func ResolveToken(configToken string) string {
 	if token := os.Getenv("PPM_AUTH_TOKEN"); token != "" {
 		return token
@@ -161,7 +178,7 @@ func tokenFromGitHubCLI() (string, error) {
 	return token, nil
 }
 
-// Login은 gh 인증을 먼저 재사용하고, 실패하면 OAuth Device Flow를 실행합니다.
+// Login reuses gh auth first and runs the OAuth Device Flow if that fails.
 func Login(ctx context.Context, out io.Writer) error {
 	if _, err := tokenFromGitHubCLI(); err == nil {
 		fmt.Fprintln(out, "기존 GitHub CLI 인증을 사용합니다.")
@@ -280,18 +297,18 @@ func Logout() error {
 	return err
 }
 
-// Source는 인증 정보 해석 후보와 감지 여부입니다.
+// Source is a credential resolution candidate and whether it was detected.
 type Source struct {
-	// Name은 사용자에게 보여줄 소스 이름입니다.
+	// Name is the source name shown to the user.
 	Name string
-	// Detected는 해당 소스에서 토큰을 가져올 수 있는지 여부입니다.
+	// Detected reports whether a token can be obtained from this source.
 	Detected bool
 }
 
-// Sources는 ResolveToken과 동일한 우선순위로 인증 소스 후보를 반환합니다.
-// 여러 소스가 동시에 감지될 수 있으며, 실제로 사용되는 토큰은 첫 번째
-// Detected 소스입니다. auth logout 이후에도 GitHub CLI나 환경 변수 토큰이
-// 계속 사용되는 이유를 사용자에게 설명하기 위한 정보입니다.
+// Sources returns credential source candidates in the same order as ResolveToken.
+// Multiple sources may be detected at once, and the token actually used comes from
+// the first detected source. This explains to the user why a GitHub CLI or
+// environment variable token is still used after auth logout.
 func Sources(configToken string) []Source {
 	sources := []Source{
 		{Name: "PPM_AUTH_TOKEN 환경 변수", Detected: os.Getenv("PPM_AUTH_TOKEN") != ""},
@@ -310,7 +327,7 @@ func Sources(configToken string) []Source {
 	return sources
 }
 
-// Status는 실제로 사용될 인증 소스의 이름을 반환합니다.
+// Status returns the name of the credential source that will actually be used.
 func Status(configToken string) (string, error) {
 	for _, source := range Sources(configToken) {
 		if source.Detected {

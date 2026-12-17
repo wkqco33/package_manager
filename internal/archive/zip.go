@@ -9,12 +9,12 @@ import (
 	"github.com/wkqco33/package_manager/internal/apperr"
 )
 
-// ZipArchiver는 .zip용 pkg.Archiver 구현체입니다.
+// ZipArchiver implements pkg.Archiver for .zip archives.
 type ZipArchiver struct{}
 
-// Extract는 리더의 .zip 아카이브를 destDir로 풉니다.
+// Extract unpacks the .zip archive from r into destDir.
 func (a *ZipArchiver) Extract(r io.Reader, destDir string) error {
-	// zip.NewReader는 ReaderAt이 필요하므로 임시 파일을 사용해 메모리 낭비를 줄입니다.
+	// zip.NewReader requires a ReaderAt, so a temporary file is used to reduce memory usage.
 	tmpFile, err := os.CreateTemp("", "ppm-zip-*.tmp")
 	if err != nil {
 		return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create temporary zip file")
@@ -73,7 +73,16 @@ func (a *ZipArchiver) Extract(r io.Reader, destDir string) error {
 			return apperr.Wrap(apperr.CodeArchive, err, "failed to open zip file member")
 		}
 
-		outFile, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
+		// Only permission bits are carried over: setuid/setgid/sticky bits from an
+		// archive must not survive extraction. Symlink entries are written as plain
+		// files (their target path is the content), so no link is ever created.
+		perm := f.Mode().Perm()
+		if perm == 0 {
+			// Archives built without Unix mode bits would otherwise create an
+			// unreadable file.
+			perm = 0644
+		}
+		outFile, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 		if err != nil {
 			rc.Close()
 			return apperr.Wrap(apperr.CodeFileSystem, err, "failed to create file")
@@ -98,7 +107,7 @@ func (a *ZipArchiver) Extract(r io.Reader, destDir string) error {
 	return nil
 }
 
-// Link는 심볼릭 링크를 만들거나 바이너리를 복사합니다.
+// Link creates a symbolic link or copies the binary.
 func (a *ZipArchiver) Link(extractedDir, binName, targetLinkPath string) error {
 	return findAndLinkExecutable(extractedDir, binName, targetLinkPath)
 }

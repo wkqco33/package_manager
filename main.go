@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "embed"
-	"fmt"
 	"os"
 
 	"github.com/wkqco33/package_manager/cmd"
@@ -16,8 +15,7 @@ func init() {
 }
 
 func main() {
-	if err := cmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	// cmd.Run reports the error through logger/ui and returns the exit code,
+	// so structured AppError codes reach the user and the shell.
+	os.Exit(cmd.Run(os.Args[1:]))
 }

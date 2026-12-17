@@ -9,24 +9,30 @@ import (
 )
 
 var (
-	// DebugMode는 디버그 로그 출력 여부를 제어합니다.
+	// DebugMode controls whether debug logs are printed.
 	DebugMode bool
-	// Quiet는 일반 상태 출력을 억제합니다. 오류와 경고는 계속 stderr로 출력합니다.
+	// Quiet suppresses regular status output. Errors and warnings still go to stderr.
 	Quiet bool
 
-	// slogLogger는 log/slog 기반 내부 구조화 로거입니다.
+	// slogLogger is the internal structured logger backed by log/slog.
 	slogLogger *slog.Logger
 )
+
+// stderrWriter resolves os.Stderr at write time so structured logs follow the
+// current stderr instead of the file captured when the package was initialized.
+type stderrWriter struct{}
+
+func (stderrWriter) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 
 func init() {
 	opts := &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}
-	// 콘솔 가독성을 위해 표준 텍스트 핸들러 사용
-	slogLogger = slog.New(slog.NewTextHandler(os.Stderr, opts))
+	// Use the standard text handler for console readability
+	slogLogger = slog.New(slog.NewTextHandler(stderrWriter{}, opts))
 }
 
-// Info는 일반 사용자 메시지를 출력합니다.
+// Info prints a regular user message.
 func Info(format string, a ...any) {
 	if Quiet {
 		return
@@ -35,7 +41,7 @@ func Info(format string, a ...any) {
 	fmt.Fprintln(os.Stderr, ui.Info(msg))
 }
 
-// Success는 성공 메시지를 출력합니다.
+// Success prints a success message.
 func Success(format string, a ...any) {
 	if Quiet {
 		return
@@ -44,19 +50,19 @@ func Success(format string, a ...any) {
 	fmt.Fprintln(os.Stderr, ui.Success(msg))
 }
 
-// Error는 오류 메시지를 출력합니다.
+// Error prints an error message.
 func Error(format string, a ...any) {
 	msg := fmt.Sprintf(format, a...)
 	fmt.Fprintln(os.Stderr, ui.Error(msg))
 }
 
-// Warn은 경고 메시지를 출력합니다.
+// Warn prints a warning message.
 func Warn(format string, a ...any) {
 	msg := fmt.Sprintf(format, a...)
 	fmt.Fprintln(os.Stderr, ui.Warning(msg))
 }
 
-// Debug는 DebugMode가 true일 때 slog로 디버그 로그를 남깁니다.
+// Debug logs a debug message via slog when DebugMode is true.
 func Debug(msg string, args ...any) {
 	if DebugMode {
 		slogLogger.Debug(msg, args...)
