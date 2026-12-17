@@ -108,6 +108,12 @@ type updateMetadataFetcher struct {
 }
 
 func (f *updateMetadataFetcher) GetMetadata(name string) (*pkg.Package, error) {
+	defer f.wrap()()
+	return f.fetcher.GetMetadata(name)
+}
+
+// wrap starts the shared metadata spinner and returns the release function.
+func (f *updateMetadataFetcher) wrap() func() {
 	f.mu.Lock()
 	if f.active == 0 {
 		f.spinner = ui.NewSpinner("Checking package metadata...")
@@ -116,7 +122,7 @@ func (f *updateMetadataFetcher) GetMetadata(name string) (*pkg.Package, error) {
 	f.active++
 	f.mu.Unlock()
 
-	defer func() {
+	return func() {
 		f.mu.Lock()
 		f.active--
 		if f.active == 0 && f.spinner != nil {
@@ -124,9 +130,28 @@ func (f *updateMetadataFetcher) GetMetadata(name string) (*pkg.Package, error) {
 			f.spinner = nil
 		}
 		f.mu.Unlock()
-	}()
+	}
+}
 
-	return f.fetcher.GetMetadata(name)
+// GetMetadataAt forwards pinned lookups so the update spinner does not hide the
+// optional registry capabilities.
+func (f *updateMetadataFetcher) GetMetadataAt(name, version string) (*pkg.Package, error) {
+	versioned, ok := f.fetcher.(pkg.VersionedMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("pinned versions are not supported by this registry")
+	}
+	defer f.wrap()()
+	return versioned.GetMetadataAt(name, version)
+}
+
+// GetMetadataMatching forwards constraint lookups to the underlying fetcher.
+func (f *updateMetadataFetcher) GetMetadataMatching(name, constraint string) (*pkg.Package, error) {
+	matcher, ok := f.fetcher.(pkg.ConstraintMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("constraint resolution is not supported by this registry")
+	}
+	defer f.wrap()()
+	return matcher.GetMetadataMatching(name, constraint)
 }
 
 func withUpdateProgress(fetcher pkg.MetadataFetcher) pkg.MetadataFetcher {

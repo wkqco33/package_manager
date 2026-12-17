@@ -50,10 +50,20 @@ func newInfoCommand(deps infoDependencies) *wcli.Command {
 			if fetcher == nil {
 				return fmt.Errorf("info command requires a metadata fetcher")
 			}
-			pkgName := ctx.Args[0]
+			pkgSpec := ctx.Args[0]
+			pkgName, pinnedVersion := pkg.SplitSpec(pkgSpec)
 			spinner := ui.NewSpinner(fmt.Sprintf("Fetching metadata for %s...", pkgName))
 			spinner.Start()
-			p, err := fetcher.GetMetadata(pkgName)
+			var p *pkg.Package
+			if pinnedVersion != "" {
+				if versioned, ok := fetcher.(pkg.VersionedMetadataFetcher); ok {
+					p, err = versioned.GetMetadataAt(pkgName, pinnedVersion)
+				} else {
+					err = fmt.Errorf("pinned versions are not supported by this registry")
+				}
+			} else {
+				p, err = fetcher.GetMetadata(pkgName)
+			}
 			spinner.Stop()
 			if err != nil {
 				return err

@@ -74,6 +74,27 @@ type ResumableRegistryFetcher interface {
 	DownloadSourceAt(pkg *Package, offset int64) (io.ReadCloser, int64, bool, error)
 }
 
+// VersionedMetadataFetcher optionally resolves an explicit release tag.
+type VersionedMetadataFetcher interface {
+	GetMetadataAt(pkgName, version string) (*Package, error)
+}
+
+// ConstraintMetadataFetcher optionally selects the highest release matching a
+// semver constraint instead of always using the latest release.
+type ConstraintMetadataFetcher interface {
+	GetMetadataMatching(pkgName, constraint string) (*Package, error)
+}
+
+// SplitSpec splits an install spec such as "owner/repo@v1.2.3" into the package
+// name and its pinned version. A spec without "@" yields an empty version.
+func SplitSpec(spec string) (name, version string) {
+	spec = strings.TrimSpace(spec)
+	if at := strings.LastIndex(spec, "@"); at > 0 {
+		return strings.TrimSpace(spec[:at]), strings.TrimSpace(spec[at+1:])
+	}
+	return spec, ""
+}
+
 // Archiver extracts archives and links binaries.
 type Archiver interface {
 	Extract(r io.Reader, destDir string) error

@@ -15,6 +15,13 @@ import (
 
 	"github.com/wkqco33/package_manager/internal/apperr"
 	"github.com/wkqco33/package_manager/internal/pkg"
+	"github.com/wkqco33/package_manager/internal/version"
+)
+
+// GitHubRegistry also resolves pinned versions and dependency constraints.
+var (
+	_ pkg.VersionedMetadataFetcher  = (*GitHubRegistry)(nil)
+	_ pkg.ConstraintMetadataFetcher = (*GitHubRegistry)(nil)
 )
 
 type ghAsset struct {
@@ -68,19 +75,90 @@ func (g *GitHubRegistry) Search(query string) ([]SearchResult, error) {
 	return result.Items, nil
 }
 
-// GetMetadata fetches the latest release metadata for a GitHub repository.
-func (g *GitHubRegistry) GetMetadata(pkgName string) (*pkg.Package, error) {
+// validatePackageRef checks the owner/repo shape and the trusted owner list.
+func (g *GitHubRegistry) validatePackageRef(pkgName string) error {
 	parts := strings.Split(pkgName, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return nil, apperr.New(apperr.CodeInvalidInput, "package name must use the owner/repo format: %s", pkgName)
+		return apperr.New(apperr.CodeInvalidInput, "package name must use the owner/repo format: %s", pkgName)
 	}
 	if len(g.TrustedOwners) > 0 && !g.isTrustedOwner(pkgName) {
-		return nil, apperr.New(apperr.CodeRegistry, "repository owner for %s is not trusted", pkgName)
+		return apperr.New(apperr.CodeRegistry, "repository owner for %s is not trusted", pkgName)
+	}
+	return nil
+}
+
+// GetMetadata fetches the latest release metadata for a GitHub repository.
+func (g *GitHubRegistry) GetMetadata(pkgName string) (*pkg.Package, error) {
+	if err := g.validatePackageRef(pkgName); err != nil {
+		return nil, err
 	}
 	baseURL, rel, err := g.resolveReleaseMetadata(pkgName)
 	if err != nil {
 		return nil, err
 	}
+	return g.buildPackage(pkgName, baseURL, rel, true)
+}
+
+// GetMetadataAt fetches the metadata of a specific release tag. An empty version
+// falls back to the latest release.
+func (g *GitHubRegistry) GetMetadataAt(pkgName, versionTag string) (*pkg.Package, error) {
+	if versionTag == "" {
+		return g.GetMetadata(pkgName)
+	}
+	if err := g.validatePackageRef(pkgName); err != nil {
+		return nil, err
+	}
+	var lastErr error
+	for _, baseURL := range g.apiBaseCandidates() {
+		apiURL := fmt.Sprintf("%s/repos/%s/releases/tags/%s", baseURL, pkgName, url.PathEscape(versionTag))
+		rel, err := g.fetchReleaseByTag(pkgName, apiURL)
+		if err != nil {
+			lastErr = err
+			if errors.Is(err, errReleaseTagNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		if rel.TagName == "" {
+			rel.TagName = versionTag
+		}
+		return g.buildPackage(pkgName, baseURL, rel, false)
+	}
+	if lastErr == nil {
+		lastErr = errReleaseTagNotFound
+	}
+	return nil, apperr.Wrap(apperr.CodeRegistry, lastErr, "release %s was not found for %s", versionTag, pkgName)
+}
+
+// GetMetadataMatching selects the highest release satisfying the constraint so a
+// dependency constraint does not fail just because the latest release is newer.
+// When the release list is unavailable it falls back to the latest release and
+// lets the caller validate the constraint.
+func (g *GitHubRegistry) GetMetadataMatching(pkgName, constraint string) (*pkg.Package, error) {
+	if err := g.validatePackageRef(pkgName); err != nil {
+		return nil, err
+	}
+	tags, err := g.fetchReleaseTags(pkgName)
+	if err != nil {
+		return g.GetMetadata(pkgName)
+	}
+	best := ""
+	for _, tag := range tags {
+		if !version.Satisfies(tag, constraint) {
+			continue
+		}
+		if best == "" || version.Compare(tag, best) > 0 {
+			best = tag
+		}
+	}
+	if best == "" {
+		return nil, apperr.New(apperr.CodeRegistry, "%s has no release matching %q", pkgName, constraint)
+	}
+	return g.GetMetadataAt(pkgName, best)
+}
+
+// buildPackage resolves the platform asset, sidecars and manifest data of a release.
+func (g *GitHubRegistry) buildPackage(pkgName, baseURL string, rel ghRelease, allowWebFallback bool) (*pkg.Package, error) {
 	p := &pkg.Package{
 		Name:         pkgName,
 		Version:      rel.TagName,
@@ -93,7 +171,7 @@ func (g *GitHubRegistry) GetMetadata(pkgName string) (*pkg.Package, error) {
 	// Find the best asset for the current platform.
 	bestAsset := g.findBestAsset(rel.Assets)
 	diagnosticAssets := rel.Assets
-	if bestAsset == nil && len(rel.Assets) == 0 {
+	if bestAsset == nil && len(rel.Assets) == 0 && allowWebFallback {
 		// Some GitHub API responses/mirrors omit release assets. In that case,
 		// re-check the public release page before choosing the source tarball.
 		if webRel, webErr := g.fetchLatestReleaseFromWeb(pkgName, baseURL+"/repos/"+pkgName+"/releases/latest"); webErr == nil {
@@ -134,6 +212,66 @@ func (g *GitHubRegistry) GetMetadata(pkgName string) (*pkg.Package, error) {
 	p.Dependencies = meta.Dependencies
 	p.DependencyConstraints = meta.DependencyConstraints
 	return p, nil
+}
+
+// fetchReleaseByTag reads a single release by tag name.
+func (g *GitHubRegistry) fetchReleaseByTag(pkgName, apiURL string) (ghRelease, error) {
+	resp, err := g.doRequest("GET", apiURL, "application/vnd.github.v3+json", nil, apiHTTPClient)
+	if err != nil {
+		return ghRelease{}, apperr.Wrap(apperr.CodeNetwork, err, "failed to execute github api request")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return ghRelease{}, errReleaseTagNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return ghRelease{}, apperr.New(apperr.CodeRegistry, "failed to get release %s for %s: HTTP %d", apiURL, pkgName, resp.StatusCode)
+	}
+	var rel ghRelease
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+		return ghRelease{}, apperr.Wrap(apperr.CodeRegistry, err, "failed to decode github release metadata")
+	}
+	return rel, nil
+}
+
+// fetchReleaseTags lists the release tags of a repository (first page only).
+func (g *GitHubRegistry) fetchReleaseTags(pkgName string) ([]string, error) {
+	var lastErr error
+	for _, baseURL := range g.apiBaseCandidates() {
+		apiURL := fmt.Sprintf("%s/repos/%s/releases?per_page=100", baseURL, pkgName)
+		resp, err := g.doRequest("GET", apiURL, "application/vnd.github.v3+json", nil, apiHTTPClient)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		var releases []ghRelease
+		decodeErr := json.NewDecoder(resp.Body).Decode(&releases)
+		status := resp.StatusCode
+		resp.Body.Close()
+		if status != http.StatusOK {
+			lastErr = fmt.Errorf("HTTP %d", status)
+			continue
+		}
+		if decodeErr != nil {
+			lastErr = decodeErr
+			continue
+		}
+		tags := make([]string, 0, len(releases))
+		for _, rel := range releases {
+			if rel.TagName != "" {
+				tags = append(tags, rel.TagName)
+			}
+		}
+		if len(tags) == 0 {
+			lastErr = errReleaseTagNotFound
+			continue
+		}
+		return tags, nil
+	}
+	if lastErr == nil {
+		lastErr = errReleaseTagNotFound
+	}
+	return nil, lastErr
 }
 
 func (g *GitHubRegistry) resolveReleaseMetadata(pkgName string) (string, ghRelease, error) {

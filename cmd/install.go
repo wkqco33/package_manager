@@ -41,6 +41,7 @@ func newInstallCommand(deps installDependencies) *wcli.Command {
 	var installLocked bool
 	var installOffline bool
 	var installAtomic bool
+	var installConcurrency int
 	command := &wcli.Command{
 		Use:   "install [package...]",
 		Short: "프라이빗 패키지 설치",
@@ -69,10 +70,11 @@ func newInstallCommand(deps installDependencies) *wcli.Command {
 				}
 				resolvedPackages = locked.Packages
 				if len(ctx.Args) > 0 {
-					if !lockedContainsAll(locked.Packages, ctx.Args) {
-						return fmt.Errorf("요청한 패키지가 ppm.lock에 없습니다")
+					var selectErr error
+					resolvedPackages, selectErr = selectLockedPackages(locked.Packages, ctx.Args)
+					if selectErr != nil {
+						return selectErr
 					}
-					resolvedPackages = filterLockedPackages(resolvedPackages, ctx.Args)
 				}
 			} else {
 				resolvedPackages, err = pkg.ResolveDependencies(ctx.Args, withMetadataProgress(fetcher))
@@ -94,6 +96,7 @@ func newInstallCommand(deps installDependencies) *wcli.Command {
 				AllowSourceBuild: allowSourceBuild,
 				Offline:          installOffline,
 				Atomic:           installAtomic,
+				Concurrency:      installConcurrency,
 			}
 			if err := installer.Install(resolvedPackages); err != nil {
 				logger.Error("Installation failed: %v", err)
@@ -107,6 +110,7 @@ func newInstallCommand(deps installDependencies) *wcli.Command {
 	command.Flags().BoolVar(&installLocked, "locked", "", false, "ppm.lock의 버전과 체크섬만 사용")
 	command.Flags().BoolVar(&installOffline, "offline", "", false, "네트워크를 사용하지 않고 캐시에서만 설치")
 	command.Flags().BoolVar(&installAtomic, "atomic", "", false, "모든 패키지 성공 시에만 변경사항 적용")
+	command.Flags().IntVar(&installConcurrency, "concurrency", "c", 4, "동시에 다운로드·압축 해제할 패키지 수 (1이면 순차)")
 	return command
 }
 
@@ -125,21 +129,35 @@ func withMetadataProgress(fetcher pkg.MetadataFetcher) pkg.MetadataFetcher {
 	return metadataProgressFetcher{fetcher: fetcher}
 }
 
-func lockedContainsAll(packages []*pkg.Package, names []string) bool {
-	available := make(map[string]bool, len(packages))
-	for _, p := range packages {
-		available[p.Name] = true
-		available[filepath.Base(p.Name)] = true
+// GetMetadataAt forwards pinned version lookups so wrapping the fetcher for the
+// progress spinner does not hide the optional registry capabilities.
+func (f metadataProgressFetcher) GetMetadataAt(name, version string) (*pkg.Package, error) {
+	versioned, ok := f.fetcher.(pkg.VersionedMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("pinned versions are not supported by this registry")
 	}
-	for _, name := range names {
-		if !available[name] {
-			return false
-		}
-	}
-	return true
+	spinner := ui.NewSpinner("Fetching " + name + "@" + version + "...")
+	spinner.Start()
+	defer spinner.Stop()
+	return versioned.GetMetadataAt(name, version)
 }
 
-func filterLockedPackages(packages []*pkg.Package, names []string) []*pkg.Package {
+// GetMetadataMatching forwards constraint lookups to the underlying fetcher.
+func (f metadataProgressFetcher) GetMetadataMatching(name, constraint string) (*pkg.Package, error) {
+	matcher, ok := f.fetcher.(pkg.ConstraintMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("constraint resolution is not supported by this registry")
+	}
+	spinner := ui.NewSpinner("Fetching " + name + " (" + constraint + ")...")
+	spinner.Start()
+	defer spinner.Stop()
+	return matcher.GetMetadataMatching(name, constraint)
+}
+
+// selectLockedPackages returns the locked packages matching specs, resolving
+// transitive dependencies and rejecting a pinned version that differs from the
+// lockfile. Specs may be bare names or "name@version".
+func selectLockedPackages(packages []*pkg.Package, specs []string) ([]*pkg.Package, error) {
 	byName := make(map[string]*pkg.Package, len(packages))
 	for _, p := range packages {
 		byName[p.Name] = p
@@ -153,11 +171,20 @@ func filterLockedPackages(packages []*pkg.Package, names []string) []*pkg.Packag
 		}
 		selected[p] = true
 		for _, dep := range p.Dependencies {
-			selectPackage(byName[dep])
+			depName, _ := pkg.SplitSpec(dep)
+			selectPackage(byName[depName])
 		}
 	}
-	for _, name := range names {
-		selectPackage(byName[name])
+	for _, spec := range specs {
+		name, pinned := pkg.SplitSpec(spec)
+		p, ok := byName[name]
+		if !ok {
+			return nil, fmt.Errorf("요청한 패키지가 ppm.lock에 없습니다: %s", name)
+		}
+		if pinned != "" && p.Version != pinned {
+			return nil, fmt.Errorf("ppm.lock의 %s 버전은 %s이므로 %s로 설치할 수 없습니다", name, p.Version, pinned)
+		}
+		selectPackage(p)
 	}
 	result := make([]*pkg.Package, 0, len(packages))
 	for _, p := range packages {
@@ -165,7 +192,7 @@ func filterLockedPackages(packages []*pkg.Package, names []string) []*pkg.Packag
 			result = append(result, p)
 		}
 	}
-	return result
+	return result, nil
 }
 
 func init() {

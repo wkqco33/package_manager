@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -115,6 +116,25 @@ type prefetchCache struct {
 	underlying pkg.MetadataFetcher
 	mu         sync.RWMutex
 	cache      map[string]*pkg.Package
+}
+
+// GetMetadataAt forwards pinned lookups so the prefetch cache does not hide the
+// optional registry capabilities.
+func (c *prefetchCache) GetMetadataAt(name, version string) (*pkg.Package, error) {
+	versioned, ok := c.underlying.(pkg.VersionedMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("pinned versions are not supported by this registry")
+	}
+	return versioned.GetMetadataAt(name, version)
+}
+
+// GetMetadataMatching forwards constraint lookups to the underlying fetcher.
+func (c *prefetchCache) GetMetadataMatching(name, constraint string) (*pkg.Package, error) {
+	matcher, ok := c.underlying.(pkg.ConstraintMetadataFetcher)
+	if !ok {
+		return nil, fmt.Errorf("constraint resolution is not supported by this registry")
+	}
+	return matcher.GetMetadataMatching(name, constraint)
 }
 
 func (c *prefetchCache) GetMetadata(name string) (*pkg.Package, error) {

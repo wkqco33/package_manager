@@ -197,3 +197,113 @@ func TestReadBoundedPageRejectsOversizedResponse(t *testing.T) {
 		t.Fatalf("readBoundedPage() = %q, %v", data, err)
 	}
 }
+
+// newTaggedReleaseServer serves /releases?per_page=100 with the supplied tags and
+// /releases/tags/{tag} with a release containing the platform asset.
+func newTaggedReleaseServer(t *testing.T, tags []string) *httptest.Server {
+	t.Helper()
+	assetName := assetNameForCurrentPlatform()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/owner/repo/releases":
+			w.Header().Set("Content-Type", "application/json")
+			entries := make([]string, 0, len(tags))
+			for _, tag := range tags {
+				entries = append(entries, fmt.Sprintf(`{"tag_name":"%s"}`, tag))
+			}
+			fmt.Fprintf(w, "[%s]", strings.Join(entries, ","))
+		case strings.HasPrefix(r.URL.Path, "/repos/owner/repo/releases/tags/"):
+			tag := strings.TrimPrefix(r.URL.Path, "/repos/owner/repo/releases/tags/")
+			found := false
+			for _, candidate := range tags {
+				if candidate == tag {
+					found = true
+				}
+			}
+			if !found {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"tag_name":"%s","assets":[{"id":1,"name":"%s","browser_download_url":"https://example.com/%s"}]}`, tag, assetName, assetName)
+		case r.URL.Path == "/repos/owner/repo/contents/ppm.json":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestGetMetadataAtReturnsPinnedRelease(t *testing.T) {
+	server := newTaggedReleaseServer(t, []string{"v1.0.0", "v0.9.0"})
+	g := &GitHubRegistry{URL: server.URL}
+
+	p, err := g.GetMetadataAt("owner/repo", "v0.9.0")
+	if err != nil {
+		t.Fatalf("GetMetadataAt failed: %v", err)
+	}
+	if p.Version != "v0.9.0" {
+		t.Fatalf("version = %q, want v0.9.0", p.Version)
+	}
+	if p.Source == "" {
+		t.Fatal("source asset was not resolved for the pinned release")
+	}
+}
+
+func TestGetMetadataAtReportsMissingTag(t *testing.T) {
+	server := newTaggedReleaseServer(t, []string{"v1.0.0"})
+	g := &GitHubRegistry{URL: server.URL}
+
+	if _, err := g.GetMetadataAt("owner/repo", "v9.9.9"); err == nil {
+		t.Fatal("expected a missing release tag to be reported")
+	}
+}
+
+func TestGetMetadataMatchingPicksHighestSatisfyingRelease(t *testing.T) {
+	server := newTaggedReleaseServer(t, []string{"v0.3.0", "v0.2.9", "v0.2.1"})
+	g := &GitHubRegistry{URL: server.URL}
+
+	p, err := g.GetMetadataMatching("owner/repo", "^0.2.0")
+	if err != nil {
+		t.Fatalf("GetMetadataMatching failed: %v", err)
+	}
+	if p.Version != "v0.2.9" {
+		t.Fatalf("version = %q, want the highest release matching ^0.2.0", p.Version)
+	}
+}
+
+func TestGetMetadataMatchingRejectsWhenNoReleaseSatisfies(t *testing.T) {
+	server := newTaggedReleaseServer(t, []string{"v0.3.0"})
+	g := &GitHubRegistry{URL: server.URL}
+
+	if _, err := g.GetMetadataMatching("owner/repo", "^0.2.0"); err == nil {
+		t.Fatal("expected an unsatisfiable constraint to be reported")
+	}
+}
+
+func TestGetMetadataMatchingFallsBackWhenReleaseListUnavailable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/owner/repo/releases/latest":
+			w.Header().Set("Content-Type", "application/json")
+			assetName := assetNameForCurrentPlatform()
+			fmt.Fprintf(w, `{"tag_name":"v0.2.5","assets":[{"id":1,"name":"%s","browser_download_url":"https://example.com/%s"}]}`, assetName, assetName)
+		case "/repos/owner/repo/contents/ppm.json":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	g := &GitHubRegistry{URL: server.URL}
+	p, err := g.GetMetadataMatching("owner/repo", "^0.2.0")
+	if err != nil {
+		t.Fatalf("GetMetadataMatching failed: %v", err)
+	}
+	if p.Version != "v0.2.5" {
+		t.Fatalf("version = %q, want the latest release from the fallback path", p.Version)
+	}
+}
